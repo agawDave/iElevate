@@ -117,7 +117,7 @@ export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, 
       <p className="mb-4 text-sm text-slate-600">
         {kind === 'pre'
           ? `Your learners in ${topicTitle} answer these before they study your materials, to show what they already know.`
-          : `Your learners in ${topicTitle} answer these after studying, once you open their post-test. Ask about what your materials taught.`}
+          : `Your learners in ${topicTitle} answer these right after they click “I’ve finished studying” (or once you open their post-test). Ask about what your materials taught.`}
       </p>
       {takenBy > 0 && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

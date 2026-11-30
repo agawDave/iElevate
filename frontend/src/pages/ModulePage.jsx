@@ -21,7 +21,7 @@ function TestStep({ kind, attempt, active, locked, onClick }) {
       type="button"
       onClick={onClick}
       aria-current={active ? 'step' : undefined}
-      title={locked && kind === 'post' ? 'Your specialist opens it when you’re ready' : undefined}
+      title={locked && kind === 'post' ? 'Opens when you finish studying the materials' : undefined}
       className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition ${active ? 'ring-2 ring-brand-600 ring-offset-2' : ''} ${
         attempt ? 'bg-emerald-600 text-white'
           : locked ? 'border border-dashed border-stone-300 bg-stone-50 text-slate-400'
@@ -33,10 +33,36 @@ function TestStep({ kind, attempt, active, locked, onClick }) {
   );
 }
 
+// "I've finished studying": opens the learner's post-test and takes them to it.
+function FinishStudying({ onFinish, note }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function finish() {
+    setBusy(true);
+    setError('');
+    try {
+      await onFinish();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not open the post-test. Please try again.');
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-5 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3">
+      <p className="text-sm text-slate-700">{note}</p>
+      <button type="button" disabled={busy} onClick={finish} className="mt-3 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550 disabled:opacity-50">
+        {busy ? 'Opening the post-test…' : 'I’ve finished studying → Take the post-test'}
+      </button>
+      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 // Takes the pre-test or post-test, or shows the result. Each test has its own
 // questions; the correct answers show only after the post-test.
-// postWaiting: why the post-test isn't open yet.
-function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, onTaken }) {
+// postWaiting: why the post-test isn't open yet. onFinish: opens it, when the
+// learner can ("I've finished studying").
+function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, onFinish, onTaken }) {
   const [answers, setAnswers] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -162,6 +188,8 @@ function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, on
     );
   } else if (completed) {
     body = <p className="text-sm text-slate-600">This topic is completed. You didn&apos;t take the {label.toLowerCase()}.</p>;
+  } else if (kind === 'post' && test.counts.post && onFinish) {
+    body = <FinishStudying onFinish={onFinish} note="Done with the materials? Start the post-test now. You take it once, so go through the materials first." />;
   } else if (kind === 'post' && test.counts.post) {
     body = (
       <p className="rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 py-3 text-sm text-slate-600">
@@ -264,7 +292,8 @@ function startingStep(loaded) {
 }
 
 // The module page: the pre-test, the specialist's materials, then the
-// post-test, which the specialist opens when the learner is ready. Below them,
+// post-test, which opens when the learner clicks "I've finished studying"
+// (or the specialist opens it) and takes them straight to it. Below them,
 // the face-to-face sessions the specialist set on the topic.
 export default function ModulePage() {
   const { moduleId } = useParams();
@@ -315,7 +344,9 @@ export default function ModulePage() {
   const firstName = specialist.name.split(' ')[0];
   const preFirst = Boolean(test?.preOpen);
   const postReady = Boolean(test?.postOpen);
-  const postWaiting = `${firstName} opens your post-test when you're ready. Study the materials in the meantime.`;
+  const postWaiting = 'Take the pre-test first.';
+  // Took the pre-test, the post-test is ready but not open yet: the learner opens it themselves.
+  const canFinish = Boolean(test && !completed && test.pre && !test.post && !postReady && test.counts.post);
   const chatLink = data.conversationId ? `/modules?tab=${completed ? 'completed' : 'ongoing'}&chat=${data.conversationId}` : '/modules';
 
   // The header's one next step: go to that step and scroll down to it.
@@ -323,6 +354,12 @@ export default function ModulePage() {
     setCurrent(step);
     const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     window.requestAnimationFrame(() => stepsRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
+  }
+  // "I've finished studying": open the post-test, then go straight to it.
+  async function finishStudying() {
+    await axiosClient.post(`/elevate/tests/module/${moduleId}/finish`);
+    await refresh();
+    goTo('post');
   }
   // When completed, the congratulations below has the certificate buttons.
   let next = null;
@@ -332,7 +369,8 @@ export default function ModulePage() {
   else if (postReady) next = { label: 'Take the post-test', onClick: () => goTo('post') };
   else if (test.post) next = { note: `Done! ${firstName} will mark you completed.` };
   else if (resources.length) next = { label: 'Study the materials', onClick: () => goTo('materials') };
-  else next = { note: `${firstName} opens your post-test next.` };
+  else if (canFinish) next = { label: 'Take the post-test', onClick: () => goTo('post') };
+  else next = { note: `${firstName} hasn't added the post-test yet.` };
 
   return (
     <AppLayout>
@@ -365,8 +403,9 @@ export default function ModulePage() {
               <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">Study these before the post-test</h3>
               <MaterialsList resources={resources} />
               {postReady && (
-                <button type="button" onClick={() => setCurrent('post')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test →</button>
+                <button type="button" onClick={() => goTo('post')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test →</button>
               )}
+              {canFinish && <FinishStudying onFinish={finishStudying} note="When you’ve gone through all the materials, take the post-test to show what you learned." />}
             </article>
           )}
           {(current === 'pre' || current === 'post') && test && (
@@ -378,6 +417,7 @@ export default function ModulePage() {
               completed={completed}
               postReady={postReady}
               postWaiting={postWaiting}
+              onFinish={canFinish ? finishStudying : null}
               onTaken={refresh}
             />
           )}

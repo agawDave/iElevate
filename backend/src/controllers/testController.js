@@ -157,7 +157,7 @@ async function takeTest(req, res) {
   if (kind === 'post') {
     if (!state.pre) return res.status(409).json({ success: false, message: 'Take the pre-test first.' });
     const [faceToFace] = await loadFaceToFace({ beneficiaryId: req.user.id, moduleId: assignment.id });
-    if (!faceToFace?.postTestOpened) return res.status(409).json({ success: false, message: 'Your specialist opens the post-test when you are ready.' });
+    if (!faceToFace?.postTestOpened) return res.status(409).json({ success: false, message: 'Click “I’ve finished studying” on the module page to open your post-test.' });
   }
 
   const picks = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
@@ -223,4 +223,26 @@ async function openPostTest(req, res) {
   res.json({ success: true, message: 'Post-test opened. They can take it now.' });
 }
 
-module.exports = { listQuestions, createQuestion, createQuestions, updateQuestion, deleteQuestion, takeTest, openPostTest };
+// Learners: "I've finished studying". Opens their own post-test (the same as
+// the specialist opening it) so they can take it right away, and tells the
+// specialist.
+async function finishStudying(req, res) {
+  const assignment = await learnerAssignment(req.user.id, Number(req.params.moduleId));
+  if (!assignment) return res.status(403).json({ success: false, message: 'This module opens once a specialist accepts your application.' });
+  if (assignment.certificate_id) return res.status(409).json({ success: false, message: 'This topic is completed, so the tests are closed.' });
+  const state = await loadTestState(req.user.id, assignment.id, assignment.specialist_id);
+  if (!state.questions.post.length) return res.status(409).json({ success: false, message: 'Your specialist hasn’t added the post-test yet.' });
+  if (state.post) return res.status(409).json({ success: false, message: 'You already took the post-test.' });
+  if (!state.pre) return res.status(409).json({ success: false, message: 'Take the pre-test first.' }); // as takeTest asks
+  const [faceToFace] = await loadFaceToFace({ beneficiaryId: req.user.id, moduleId: assignment.id });
+  if (faceToFace?.postTestOpened) return res.json({ success: true, message: 'Your post-test is open.' });
+  await pool.query(
+    `INSERT INTO module_connections (beneficiary_id, module_id, post_test_opened_at) VALUES (?, ?, NOW())
+     ON DUPLICATE KEY UPDATE post_test_opened_at = COALESCE(post_test_opened_at, NOW())`,
+    [req.user.id, assignment.id]
+  );
+  await announceToUsers(req.app, [assignment.specialist_id], { moduleId: assignment.id, actorId: req.user.id, kind: 'post_test_opened', text: 'finished studying and started the post-test' });
+  res.json({ success: true, message: 'Your post-test is open.' });
+}
+
+module.exports = { listQuestions, createQuestion, createQuestions, updateQuestion, deleteQuestion, takeTest, openPostTest, finishStudying };
