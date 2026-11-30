@@ -68,7 +68,7 @@ function TopicRow({ topic }) {
         </div>
         {MODULE_ACTIONS[status]
           ? <Link to={moduleEditorPath(topic.moduleId)} className="shrink-0 rounded-lg bg-accent-500 px-3 py-1 text-xs font-bold text-brand-900 hover:bg-accent-550">{MODULE_ACTIONS[status]}</Link>
-          : <Link to={`/modules?tests=${topic.moduleId}`} className={smallButton}>Tests</Link>}
+          : <Link to={moduleEditorPath(topic.moduleId)} className={smallButton}>Edit module</Link>}
       </div>
       <p className="mt-1 flex flex-wrap gap-2 text-[12px] font-semibold">
         <span className={`rounded-full px-2 py-0.5 ${statusInfo.style}`}>{statusInfo.label}</span>

@@ -7,7 +7,6 @@ import axiosClient from '../api/axiosClient';
 import ModuleChatPanel from '../components/modules/ModuleChatPanel';
 import MaterialsPanel from '../components/modules/MaterialsPanel';
 import LearnerProfilePanel from '../components/modules/LearnerProfilePanel';
-import TestsPanel from '../components/modules/TestsPanel';
 import PageHeader, { HeaderStat, headerButtonClass } from '../components/layout/PageHeader';
 import { openCertificate } from '../lib/certificates';
 import { formatDay, waitedFor } from '../lib/sessions';
@@ -240,8 +239,9 @@ function ModuleNextStep({ module, status, mine }) {
 }
 
 // One topic the specialist teaches: their own module for it (or the step to
-// create one), and how many learners are at each stage.
-function TeachingTopicCard({ module, counts, waiting = 0, testCounts, onOpenTab, onMaterials, onTests }) {
+// create one), and how many learners are at each stage. Tests and materials
+// are edited inside the module.
+function TeachingTopicCard({ module, counts, waiting = 0, testCounts, onOpenTab }) {
   const bothTests = testCounts.pre > 0 && testCounts.post > 0;
   const mine = module.myModule;
   const status = mine?.status || 'none';
@@ -286,11 +286,8 @@ function TeachingTopicCard({ module, counts, waiting = 0, testCounts, onOpenTab,
             {testsSummary(testCounts)}
           </p>
           <div className="mt-auto flex flex-wrap gap-2">
-            <button type="button" onClick={onTests} className={bothTests ? buttonStyles.outline : buttonStyles.primary}>
-              Pre-test &amp; post-test
-            </button>
-            <button type="button" onClick={onMaterials} className={buttonStyles.outline}>Materials</button>
-            <Link to={moduleEditorPath(module.id)} className={buttonStyles.outline}>Edit module</Link>
+            {status === 'approved' && <Link to={`/sessions?post=${module.id}`} className={buttonStyles.outline}>Set face-to-face session</Link>}
+            <Link to={moduleEditorPath(module.id)} className={bothTests ? buttonStyles.outline : buttonStyles.primary}>Edit module</Link>
           </div>
         </>
       )}
@@ -400,7 +397,6 @@ export default function Modules() {
   // Learners: { moduleId: { faceToFace, preTestOpen, postTestOpen } }.
   // Specialists: { learners (scores, face-to-face hours), testQuestionCounts }.
   const [progressInfo, setProgressInfo] = useState({});
-  const [testsFor, setTestsFor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // A message passed from another page (e.g. "sent to the admin" after submitting a module).
@@ -452,17 +448,6 @@ export default function Modules() {
 
   const moduleById = useMemo(() => new Map(modules.map((module) => [String(module.id), module])), [modules]);
   const conversationByModule = useMemo(() => new Map(conversations.map((item) => [String(item.moduleId), item])), [conversations]);
-
-  // A link from the specialist dashboard opens a topic's pre/post-test: ?tests=<moduleId>.
-  useEffect(() => {
-    if (loading || !isSpecialist) return;
-    const tests = searchParams.get('tests');
-    if (!tests) return;
-    if (moduleById.has(String(tests))) setTestsFor(Number(tests));
-    const next = new URLSearchParams(searchParams);
-    next.delete('tests');
-    setSearchParams(next, { replace: true });
-  }, [loading, isSpecialist, searchParams, setSearchParams, moduleById]);
 
   // Learner: every topic in their plan with its stage.
   const learnerTopics = useMemo(() => modules.map((module) => {
@@ -608,8 +593,6 @@ export default function Modules() {
             waiting={conversations.filter((item) => String(item.moduleId) === String(module.id) && waitingForReply(item)).length}
             testCounts={testCounts(module.id)}
             onOpenTab={(key) => setParams({ tab: key })}
-            onMaterials={() => setMaterialsFor(module.id)}
-            onTests={() => setTestsFor(module.id)}
           />
         )}
       />
@@ -787,9 +770,6 @@ export default function Modules() {
         </ChatDrawer>
       )}
       {profileFor && <LearnerProfilePanel beneficiaryId={profileFor} onClose={() => setProfileFor(null)} />}
-      {testsFor && (
-        <TestsPanel topicId={testsFor} topics={modules.map((module) => ({ id: module.id, title: module.title }))} onClose={() => setTestsFor(null)} onChanged={load} />
-      )}
       {materialsFor && (
         <MaterialsPanel topicId={materialsFor} topics={isSpecialist ? teachingTopics : []} onClose={() => setMaterialsFor(null)} />
       )}
