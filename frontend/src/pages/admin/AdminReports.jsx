@@ -421,7 +421,8 @@ export default function AdminReports() {
               />
             )}
           >
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Where beneficiaries stand today</h3>
+            <h3 className="text-sm font-semibold text-slate-800">Where beneficiaries stand today</h3>
+            <p className="mb-2 text-xs text-slate-500">Counted per topic: a beneficiary on two topics counts in two cards (or twice in one).</p>
             <Stats items={STEP_CARDS.map((step) => ({ ...step, value: report.progress.steps[step.key] }))} />
             <h3 className="mb-2 text-sm font-semibold text-slate-800">Needs attention ({report.progress.attention.length})</h3>
             <ReportTable

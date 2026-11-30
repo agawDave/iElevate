@@ -90,7 +90,7 @@ For each active topic, the system assigns the specialist who teaches it and fits
 - More shared time slots and a matching face-to-face barangay rank a specialist higher.
 - Ties keep the current specialist, then go to whoever has fewer learners.
 
-A preferred setup a specialist hasn't filled in yet don't block a match. If nobody fits,
+A preferred setup a specialist hasn't filled in yet doesn't block a match. If nobody fits,
 the topic shows as waiting with the reason, and the beneficiary is connected
 automatically once someone does. The Modules page shows each learner why their
 specialist was chosen.

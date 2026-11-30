@@ -169,7 +169,7 @@ function fitsFreeTime(slots, startsAt, endsAt) {
 }
 
 // Compares one beneficiary with one specialist who teaches the topic.
-// An unknown preferred setup (not filled in yet) neither block nor add to a match.
+// An unknown preferred setup (not filled in yet) neither blocks nor adds to a match.
 function evaluateMatch(learner, specialist) {
   const reasons = [];
   let score = 0;
@@ -244,5 +244,6 @@ module.exports = {
   describeSlots,
   fitsFreeTime,
   cleanBarangay,
+  barangayKey,
   MAX_BARANGAY_LENGTH,
 };

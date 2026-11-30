@@ -229,7 +229,7 @@ function FreeTimesNote({ who, slots }) {
 
 // A free day from My Teaching Plan (the next 4 weeks), a start time inside the free
 // times that day, and an end time in the same free block. Length shows the hours.
-function FreeTimeFields({ slots, date, time, end, onDate, onTime, onEnd }) {
+function FreeTimeFields({ slots, failed, date, time, end, onDate, onTime, onEnd }) {
   const days = freeDates(slots || [], 30);
   const starts = days.some((day) => day.value === date) ? freeStartTimes(slots, date, 30) : [];
   const blocks = [...new Set(starts.map((start) => start.block))];
@@ -240,7 +240,7 @@ function FreeTimeFields({ slots, date, time, end, onDate, onTime, onEnd }) {
       <label className="text-sm text-slate-600">
         Free day
         <select required value={starts.length ? date : ''} onChange={(event) => onDate(event.target.value)} disabled={!days.length} className={inputClass}>
-          <option value="">{!slots ? 'Loading…' : days.length ? 'Choose a free day' : 'No free days set'}</option>
+          <option value="">{failed ? 'Free times unavailable' : !slots ? 'Loading…' : days.length ? 'Choose a free day' : 'No free days set'}</option>
           {days.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
         </select>
       </label>
@@ -343,7 +343,7 @@ function BookingForm({ moduleId, learnerId, onBooked, onCancel }) {
       <p className="mb-2 mt-1 text-sm text-slate-500">You meet in person. They get a notice and accept it on their Sessions page.</p>
       {!free?.failed && <FreeTimesNote who={who} slots={free?.slots} />}
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <FreeTimeFields slots={free?.slots} date={date} time={time} end={end} onDate={setDate} onTime={setTime} onEnd={setEnd} />
+        <FreeTimeFields slots={free?.slots} failed={free?.failed} date={date} time={time} end={end} onDate={setDate} onTime={setTime} onEnd={setEnd} />
         <label className="min-w-64 flex-1 text-sm text-slate-600">
           Where you will meet
           <input required value={place} maxLength={255} onChange={(event) => setPlace(event.target.value)} placeholder="Barangay hall, school, or another place" className={`${inputClass} w-full`} />

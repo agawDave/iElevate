@@ -26,13 +26,6 @@ export function formatSessionRange(startsAt, endsAt) {
   return `${formatDay(startsAt)} · ${formatTime(startsAt)}–${formatTime(endsAt)}`;
 }
 
-// Value for <input type="datetime-local"> in the viewer's time zone.
-export function toLocalInputValue(date) {
-  const d = new Date(date);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function isLink(value) {
   return /^https?:\/\//i.test(value || '');
 }
