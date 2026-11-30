@@ -91,4 +91,19 @@ function attemptReview(row) {
   return row ? parseJson(row.answers, []) : [];
 }
 
-module.exports = { loadTestState, loadFaceToFace, faceToFaceDto, attemptDto, attemptReview, parseJson, KIND_COUNTS_SQL, kindCounts };
+// SQL: the learner may see a specialist's materials on a topic, because the
+// pre-test isn't in the way. They took it, the specialist has no pre-test, or
+// the topic is completed. moduleColumn and specialistColumn name the topic and
+// the specialist in the outer query. Two params, both the learner's id.
+const preTestDoneSql = (moduleColumn, specialistColumn) => `(
+  EXISTS (SELECT 1 FROM module_test_attempts pre_attempt
+          WHERE pre_attempt.module_id = ${moduleColumn} AND pre_attempt.specialist_id = ${specialistColumn}
+            AND pre_attempt.beneficiary_id = ? AND pre_attempt.test_kind = 'pre')
+  OR NOT EXISTS (SELECT 1 FROM module_test_questions pre_question
+                 WHERE pre_question.module_id = ${moduleColumn} AND pre_question.specialist_id = ${specialistColumn}
+                   AND pre_question.test_kind = 'pre')
+  OR EXISTS (SELECT 1 FROM module_certificates pre_certificate
+             WHERE pre_certificate.module_id = ${moduleColumn} AND pre_certificate.user_id = ?)
+)`;
+
+module.exports = { loadTestState, loadFaceToFace, faceToFaceDto, attemptDto, attemptReview, parseJson, KIND_COUNTS_SQL, kindCounts, preTestDoneSql };

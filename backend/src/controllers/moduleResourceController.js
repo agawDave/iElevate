@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/db');
 const { signModuleResourceToken, verifyModuleResourceToken } = require('../config/jwt');
+const { preTestDoneSql } = require('../lib/moduleTests');
 const {
   resourceDirectory,
   fileTypeFor,
@@ -13,7 +14,8 @@ const MAX_MATERIALS_PER_SPECIALIST = 30;
 
 // `resource` is a module_resources row joined with its learning module.
 // An ELEVATE topic's materials come from specialists: each one is visible only
-// to the specialist who added it and the beneficiaries matched to them.
+// to the specialist who added it and the beneficiaries matched to them, once
+// they've taken that specialist's pre-test.
 async function isResourceVisible(resource, user) {
   const module = { ...resource, id: resource.module_id };
   const uploaderId = resource.uploaded_by ? Number(resource.uploaded_by) : null;
@@ -22,9 +24,10 @@ async function isResourceVisible(resource, user) {
     if (user.user_type === 'specialist') return uploaderId === Number(user.id);
     if (user.user_type !== 'beneficiary') return false;
     const [assignments] = await pool.query(
-      `SELECT 1 FROM elevate_module_assignments
-       WHERE module_id = ? AND beneficiary_id = ? AND specialist_id = ? AND assignment_status = 'assigned'`,
-      [module.id, user.id, uploaderId]
+      `SELECT 1 FROM elevate_module_assignments a
+       WHERE a.module_id = ? AND a.beneficiary_id = ? AND a.specialist_id = ? AND a.assignment_status = 'assigned'
+         AND ${preTestDoneSql('a.module_id', 'a.specialist_id')}`,
+      [module.id, user.id, uploaderId, user.id, user.id]
     );
     return assignments.length > 0;
   }

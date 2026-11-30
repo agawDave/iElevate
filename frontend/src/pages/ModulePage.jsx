@@ -62,7 +62,7 @@ function FinishStudying({ onFinish, note }) {
 // questions; the correct answers show only after the post-test.
 // postWaiting: why the post-test isn't open yet. onFinish: opens it, when the
 // learner can ("I've finished studying").
-function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, onFinish, onTaken }) {
+function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, onFinish, onStudy, onTaken }) {
   const [answers, setAnswers] = useState({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +94,10 @@ function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, on
           <p className="text-sm text-emerald-800">Your pre-test score</p>
           <p className="text-3xl font-extrabold tabular-nums text-emerald-900">{attempt.score} of {attempt.total}</p>
         </div>
-        <p className="mt-3 text-sm text-slate-600">After you study the materials, the post-test shows what you learned.</p>
+        <p className="mt-3 text-sm text-slate-600">The materials are open now. After you study them, the post-test shows what you learned.</p>
+        {onStudy && (
+          <button type="button" onClick={onStudy} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Study the materials →</button>
+        )}
       </div>
     );
   } else if (attempt && kind === 'post') {
@@ -214,13 +217,17 @@ function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, on
 }
 
 // The Materials pill in the row of steps, between the pre-test and the post-test.
-function MaterialsStep({ count, active, onClick }) {
+// locked: the pre-test comes first.
+function MaterialsStep({ count, active, locked, onClick }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={active ? 'step' : undefined}
-      className={`flex h-9 items-center rounded-full border border-brand-600 bg-white px-3.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 ${active ? 'ring-2 ring-brand-600 ring-offset-2' : ''}`}
+      title={locked ? 'Opens after you take the pre-test' : undefined}
+      className={`flex h-9 items-center rounded-full px-3.5 text-sm font-semibold transition ${active ? 'ring-2 ring-brand-600 ring-offset-2' : ''} ${
+        locked ? 'border border-dashed border-stone-300 bg-stone-50 text-slate-400' : 'border border-brand-600 bg-white text-brand-700 hover:bg-brand-50'
+      }`}
     >
       Materials{count ? ` (${count})` : ''}
     </button>
@@ -322,10 +329,16 @@ export default function ModulePage() {
 
   useEffect(() => { load(); }, [load]);
 
-  // After a test: fresh data, staying on this step.
+  // After a test: fresh data, staying on this step. The materials too, since
+  // they open once the pre-test is taken.
   async function refresh() {
-    const response = await axiosClient.get(`/elevate/activities/module/${moduleId}`);
-    setData(response.data.data);
+    const [moduleResponse, listResponse] = await Promise.all([
+      axiosClient.get(`/elevate/activities/module/${moduleId}`),
+      axiosClient.get('/modules', { params: { moduleId, limit: 1 } }),
+    ]);
+    setData(moduleResponse.data.data);
+    const listed = listResponse.data.data[0];
+    setResources(listed ? await withFileLinks(listed) : []);
   }
 
   if (user?.userType === 'specialist') return <Navigate to={`/modules?topic=${moduleId}`} replace />;
@@ -393,11 +406,19 @@ export default function ModulePage() {
           <h2 className="mb-3 text-[17px] font-semibold text-slate-900">Steps</h2>
           <ol className="mb-4 flex flex-wrap items-center gap-2" aria-label="Steps">
             {test && <li><TestStep kind="pre" attempt={test.pre} active={current === 'pre'} onClick={() => setCurrent('pre')} /></li>}
-            <li><MaterialsStep count={resources.length} active={current === 'materials'} onClick={() => setCurrent('materials')} /></li>
+            <li><MaterialsStep count={resources.length} active={current === 'materials'} locked={preFirst} onClick={() => setCurrent('materials')} /></li>
             {test && <li><TestStep kind="post" attempt={test.post} active={current === 'post'} locked={!test.post && !postReady} onClick={() => setCurrent('post')} /></li>}
           </ol>
 
-          {current === 'materials' && (
+          {current === 'materials' && preFirst && (
+            <article className="rounded-2xl border border-stone-200 bg-white p-6">
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
+              <h3 className="mb-2 mt-1 text-lg font-semibold text-slate-900">Take the pre-test first</h3>
+              <p className="text-sm text-slate-600">The materials open once you&apos;ve taken the pre-test. It shows what you already know before you start, so it&apos;s fine not to know the answers yet.</p>
+              <button type="button" onClick={() => goTo('pre')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the pre-test →</button>
+            </article>
+          )}
+          {current === 'materials' && !preFirst && (
             <article className="rounded-2xl border border-stone-200 bg-white p-6">
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
               <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">Study these before the post-test</h3>
@@ -418,6 +439,7 @@ export default function ModulePage() {
               postReady={postReady}
               postWaiting={postWaiting}
               onFinish={canFinish ? finishStudying : null}
+              onStudy={completed ? null : () => goTo('materials')}
               onTaken={refresh}
             />
           )}

@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { offeredSql } = require('../lib/programPhases');
+const { preTestDoneSql } = require('../lib/moduleTests');
 const {
   recomputeElevateAssignments,
 } = require('../services/elevateAssignmentService');
@@ -363,7 +364,8 @@ async function listModules(req, res) {
   });
 
   // Materials are added by specialists: each one's only for that specialist and
-  // the beneficiaries matched to them on the topic.
+  // the beneficiaries matched to them on the topic, once they've taken the
+  // pre-test (so its score shows what they knew before studying).
   const [resources] = await pool.query(
     `SELECT mr.id, mr.module_id, mr.resource_type, mr.title, mr.original_filename, mr.mime_type,
             mr.external_url, mr.sort_order, mr.file_size, mr.uploaded_by, mr.created_at,
@@ -379,10 +381,10 @@ async function listModules(req, res) {
              AND material_assignment.beneficiary_id = ?
              AND material_assignment.specialist_id = mr.uploaded_by
              AND material_assignment.assignment_status = 'assigned'
-         )
+         ) AND ${preTestDoneSql('mr.module_id', 'mr.uploaded_by')}
        )
      ORDER BY mr.module_id, mr.sort_order, mr.id`,
-    [moduleIds, userId, userId]
+    [moduleIds, userId, userId, userId, userId]
   );
   resources.forEach((resource) => {
     const module = moduleById.get(resource.module_id);
