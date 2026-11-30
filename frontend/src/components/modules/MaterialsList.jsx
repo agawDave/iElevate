@@ -14,7 +14,8 @@ export default function MaterialsList({ resources, onRemove, error }) {
         {resources.map((resource) => (
           <li key={resource.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
+              {/* Long file names without spaces wrap instead of widening the page. */}
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <p className="font-medium text-slate-800">{resource.title}</p>
                 <p className="text-xs text-slate-500">
                   <span className="uppercase">{RESOURCE_LABEL[resource.type] || resource.type}</span>

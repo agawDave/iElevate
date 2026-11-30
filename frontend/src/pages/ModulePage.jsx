@@ -309,7 +309,7 @@ export default function ModulePage() {
       </AppLayout>
     );
   }
-  if (!data) return <AppLayout><SkeletonLines lines={8} label="Loading the module…" className="mx-auto max-w-3xl rounded-2xl border border-stone-200 bg-white p-6" /></AppLayout>;
+  if (!data) return <AppLayout><SkeletonLines lines={8} label="Loading the module…" className="rounded-2xl border border-stone-200 bg-white p-6" /></AppLayout>;
 
   const { module, specialist, faceToFace, completed, test } = data;
   const firstName = specialist.name.split(' ')[0];
@@ -336,7 +336,7 @@ export default function ModulePage() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-3xl">
+      <div>
         <Link to="/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
         <ModuleHero module={module} specialist={specialist} completed={completed} chatLink={chatLink} next={next} />
 
