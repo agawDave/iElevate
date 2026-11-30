@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import axiosClient from '../../api/axiosClient';
+import { leftoverText, readPastedQuestions } from '../../lib/pasteQuestions';
 import { DetailPanel } from '../admin/Directory';
 import TestQuestionsEditor, { useTestQuestions } from './TestQuestionsEditor';
 import PasteQuestions from './PasteQuestions';
@@ -36,6 +38,47 @@ export default function TestsPanel({ topicId, topics = [], onClose, onChanged })
     setNotice(`${added} question${added === 1 ? '' : 's'} added to your ${kindLabel.toLowerCase()}.${stillThere}`);
     setPasting(false);
     onChanged?.();
+  }
+
+  // A Word file goes straight into the test: every question that reads cleanly
+  // is added, copies of saved ones are skipped, and the ones with a problem wait
+  // in Paste questions. Returns the notice to show; throws if nothing was added.
+  async function addFromFile(text, fileName) {
+    const read = readPastedQuestions(text, questions.map((question) => question.prompt));
+    const ready = read.filter((question) => !question.problem);
+    const repeats = read.filter((question) => question.repeat).length;
+    const broken = read.filter((question) => question.problem && !question.repeat);
+    const room = MAX_TEST_QUESTIONS - questions.length;
+    const testName = kindLabel.toLowerCase();
+
+    if (!read.length) throw new Error(`No questions were found in ${fileName}. Number the questions and letter the choices (a., b., c.).`);
+    if (!ready.length && !broken.length) throw new Error(`Every question in ${fileName} is already in your ${testName}.`);
+    // Nothing usable, or more than fits: show the preview, which says what to change.
+    if (!ready.length || ready.length > room) {
+      setNotice('');
+      setPasteText(text);
+      setPasting(true);
+      return '';
+    }
+
+    try {
+      await axiosClient.post('/elevate/tests/bulk', {
+        moduleId: currentId,
+        kind,
+        questions: ready.map(({ prompt, options, correctOption }) => ({ prompt, options, correctOption })),
+      });
+    } catch (requestError) {
+      throw new Error(requestError.response?.data?.message || 'Could not add the questions.');
+    }
+    setPasteText(leftoverText(text, broken));
+    await reload();
+    onChanged?.();
+
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    let message = `${plural(ready.length, 'question')} from ${fileName} added to your ${testName}.`;
+    if (repeats) message += ` ${plural(repeats, 'question')} ${repeats === 1 ? 'was' : 'were'} already in it, so ${repeats === 1 ? 'it was' : 'they were'} skipped.`;
+    if (broken.length) message += ` ${plural(broken.length, 'question')} couldn't be read. Click Paste questions to fix ${broken.length === 1 ? 'it' : 'them'}.`;
+    return message;
   }
 
   return (
@@ -86,6 +129,7 @@ export default function TestsPanel({ topicId, topics = [], onClose, onChanged })
           test={test}
           initialNotice={notice}
           onChanged={async () => { await reload(); onChanged?.(); }}
+          onFile={addFromFile}
           onPaste={(text) => { setNotice(''); if (typeof text === 'string') setPasteText(text); setPasting(true); }}
         />
       )}

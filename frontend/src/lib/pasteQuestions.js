@@ -88,14 +88,16 @@ export function readPastedQuestions(text, existingPrompts = []) {
   return readBlocks(text).map((block) => {
     let { problem, correct } = problemWith(block);
     const key = samePrompt(block.prompt);
-    if (!problem && existing.has(key)) problem = 'This question is already saved.';
-    else if (!problem && seen.has(key)) problem = 'This question is in the box twice.';
+    let repeat = false;
+    if (!problem && existing.has(key)) { problem = 'This question is already saved.'; repeat = true; }
+    else if (!problem && seen.has(key)) { problem = 'This question is in the box twice.'; repeat = true; }
     if (!problem) seen.add(key);
     return {
       prompt: block.prompt,
       options: block.choices.map((choice) => choice.text),
       correctOption: problem ? -1 : correct,
       problem: problem || null,
+      repeat, // a copy of a question that's saved or already in the box, not a mistake to fix
       start: block.start,
       end: block.end,
     };

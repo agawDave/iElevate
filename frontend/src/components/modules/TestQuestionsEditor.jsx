@@ -30,7 +30,7 @@ export function useTestQuestions(moduleId) {
 // one correct choice each. One at a time here, or many at once with Paste
 // questions or a Word file (onPaste(text)). Rendered with a key per topic and
 // test, so switching starts it fresh.
-export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, onChanged, onPaste, initialNotice = '' }) {
+export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, onChanged, onPaste, onFile, initialNotice = '' }) {
   const confirm = useConfirm();
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
@@ -45,17 +45,24 @@ export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, 
   const takenBy = test ? test.taken[kind] : 0;
   const name = KIND_NAMES[kind];
 
-  // A Word file of questions goes to Paste questions, to check before adding.
+  // A Word file of questions goes straight into the test (onFile), or to Paste
+  // questions to check first when there's no onFile.
   async function readFile(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     setReading(true);
     setError('');
+    setNotice('');
     try {
       const text = await readQuestionsFile(file);
       if (!text.trim()) throw new Error('No text was found in that file.');
-      onPaste(text);
+      if (onFile) {
+        const message = await onFile(text, file.name);
+        if (message) setNotice(message);
+      } else {
+        onPaste(text);
+      }
     } catch (readError) {
       setError(readError.message || 'Could not read that file.');
     } finally {
@@ -124,7 +131,7 @@ export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-brand-200 bg-brand-50/50 px-4 py-3">
           <div className="min-w-0 flex-1 basis-60">
             <p className="text-sm font-semibold text-slate-900">Have your {name} in Word or Google Docs?</p>
-            <p className="text-xs text-slate-600">Upload the Word file or paste the questions, instead of typing them one by one. Number the questions, letter the choices, and mark the right one in bold, with a *, or an &quot;Answer: b&quot; line.</p>
+            <p className="text-xs text-slate-600">Upload the Word file and its questions go straight into the {name}, or paste them, instead of typing them one by one. Number the questions, letter the choices, and mark the right one in bold, with a *, or an &quot;Answer: b&quot; line.</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <input ref={fileInput} type="file" accept=".docx,.txt" onChange={readFile} className="hidden" aria-hidden="true" tabIndex={-1} />
