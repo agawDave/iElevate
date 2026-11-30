@@ -30,7 +30,7 @@ CREATE TABLE `users` (
   `mobile_number` varchar(20) DEFAULT NULL,
   `role` enum('user','admin','moderator') NOT NULL DEFAULT 'user',
   `user_type` enum('specialist','beneficiary') NOT NULL DEFAULT 'beneficiary',
-  `status` enum('active','suspended','banned','deleted') NOT NULL DEFAULT 'active',
+  `status` enum('active','suspended','deleted') NOT NULL DEFAULT 'active',
   `email_verified_at` datetime DEFAULT NULL,
   `wallet_address` varchar(42) DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,

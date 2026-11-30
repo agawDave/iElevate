@@ -7,7 +7,7 @@ const { offeredOrInUseSql } = require('../lib/programPhases');
 // so the admin can find one record among thousands without scrolling.
 
 const MAX_PAGE_SIZE = 100;
-const USER_STATUSES = ['active', 'suspended', 'banned', 'deleted'];
+const USER_STATUSES = ['active', 'suspended', 'deleted'];
 
 function paging(query) {
   const page = Math.max(1, Number.parseInt(query.page, 10) || 1);

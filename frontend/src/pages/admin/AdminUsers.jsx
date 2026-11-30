@@ -36,7 +36,7 @@ export default function AdminUsers() {
   const actionButton = 'rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50';
 
   async function setStatus(account, status) {
-    const verb = { suspended: 'Suspend', banned: 'Ban', active: 'Activate' }[status];
+    const verb = { suspended: 'Suspend', active: 'Activate' }[status];
     if (status !== 'active' && !await confirm({ title: `${verb} ${account.full_name}?`, message: 'They won’t be able to sign in until an admin activates them again.', confirmLabel: verb, danger: true })) return;
     setBusyId(account.id);
     setNotice('');
@@ -67,7 +67,6 @@ export default function AdminUsers() {
           {row.status === 'active'
             ? <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'suspended')} className={`${actionButton} border-amber-300 text-amber-800 hover:bg-amber-50`}>Suspend</button>
             : <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'active')} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Activate</button>}
-          {row.status !== 'banned' && <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'banned')} className={`${actionButton} border-red-200 text-red-600 hover:bg-red-50`}>Ban</button>}
         </span>
       )),
     },

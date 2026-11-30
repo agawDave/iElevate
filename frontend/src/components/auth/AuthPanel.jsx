@@ -45,7 +45,7 @@ function LoginForm() {
       navigate('/dashboard');
     } catch (err) {
       const response = err.response?.data;
-      if (response?.accountStatus === 'suspended' || response?.accountStatus === 'banned') {
+      if (response?.accountStatus === 'suspended') {
         setAccountNotice(response);
       } else {
         setError(response?.message || 'Login failed');

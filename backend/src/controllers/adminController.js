@@ -4,7 +4,7 @@ const { programAnalytics } = require('../lib/elevateAnalytics');
 async function updateUserStatus(req, res) {
   const { userId } = req.params;
   const { status } = req.body;
-  const allowed = ['active', 'suspended', 'banned', 'deleted'];
+  const allowed = ['active', 'suspended', 'deleted'];
   if (!allowed.includes(status)) {
     return res.status(400).json({ success: false, message: 'Invalid status' });
   }
