@@ -83,7 +83,7 @@ export default function PasteQuestions({ moduleId, kind, text, onTextChange, sav
       />
       <ul className="mb-5 mt-2 list-disc space-y-0.5 pl-5 text-xs text-slate-500">
         <li>Start each choice with <b className="text-slate-800">a.</b> <b className="text-slate-800">b.</b> <b className="text-slate-800">c.</b> or <b className="text-slate-800">d.</b> (2 to 4 choices)</li>
-        <li>Put <b className="text-slate-800">*</b> before the correct choice, or add a line like <b className="text-slate-800">Answer: b</b></li>
+        <li>Put <b className="text-slate-800">*</b> before the correct choice, add a line like <b className="text-slate-800">Answer: b</b>, or put an <b className="text-slate-800">Answer Key</b> at the end (1. B, 2. A, …)</li>
         <li>Numbers like <b className="text-slate-800">1.</b> and blank lines are fine. They&apos;re ignored.</li>
       </ul>
 

@@ -131,7 +131,7 @@ export default function TestQuestionsEditor({ moduleId, kind, topicTitle, test, 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-brand-200 bg-brand-50/50 px-4 py-3">
           <div className="min-w-0 flex-1 basis-60">
             <p className="text-sm font-semibold text-slate-900">Have your {name} in Word or Google Docs?</p>
-            <p className="text-xs text-slate-600">Upload the Word file and its questions go straight into the {name}, or paste them, instead of typing them one by one. Number the questions, letter the choices, and mark the right one in bold, with a *, or an &quot;Answer: b&quot; line.</p>
+            <p className="text-xs text-slate-600">Upload the Word file and its questions go straight into the {name}, or paste them, instead of typing them one by one. Number the questions, letter the choices, and mark the right one in bold, with a *, with an &quot;Answer: b&quot; line, or in an answer key at the end.</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <input ref={fileInput} type="file" accept=".docx,.txt" onChange={readFile} className="hidden" aria-hidden="true" tabIndex={-1} />

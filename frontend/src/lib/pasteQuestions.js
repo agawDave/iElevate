@@ -30,28 +30,104 @@ function readChoice(line) {
   return { letter: match[2].toLowerCase(), text, marked };
 }
 
-// The pasted text in blocks: { prompt, choices, answer, start, end }, where
-// start and end are the block's first and last line in the text.
+// An answer key after the questions: a heading like "Answer Key" (or the first
+// "1. B" line), then one answer per question, by number.
+//   Answer Key            1. B   2. A   3. C        1. B. CPU (Central Processing Unit)
+//   1. B                  (several on a line)      2. Mouse  (the answer's own words)
+const KEY_HEADING = /^(?:answer\s*key|answer\s*sheet|answers|correct\s+answers|key\s+(?:to\s+)?(?:correction|answers?))\b\s*[:.\-–]?\s*(.*)$/i;
+const KEY_MANY = /(\d{1,3})\s*[.):\-–]?\s*\(?([a-h])\)?(?=[\s.,;)\-–]|$)/gi;
+const KEY_ONE = /^(\d{1,3})\s*[.):\-–]?\s*(.+)$/;
+const KEY_LETTER = /^\(?([a-h])\)?(?=[\s.):\-–]|$)/i;
+const LONE_LETTER = /^\(?[a-h]\)?\.?$/i;
+// "1. B", "1) b", "1. B. CPU", "1. B 2. A": a number, then a letter on its own.
+const KEY_START = /^\d{1,3}\s*[.):\-–]?\s*\(?[a-h]\)?(?:[.)]|\s+\d|$)/i;
+
+// One line of the key → [{ number, letter, text }], or null when it isn't one.
+// number is null for a bare "B", which follows the line before it.
+function readKeyLine(line) {
+  // A number on its own, as in a key typed as a table: the letter is on the next line.
+  const label = /^(\d{1,3})\s*[.):\-–]?$/.exec(line);
+  if (label) return [{ number: Number(label[1]), letter: null, text: '', label: true }];
+  const many = [...line.matchAll(KEY_MANY)];
+  if (many.length > 1) return many.map((match) => ({ number: Number(match[1]), letter: match[2].toLowerCase(), text: '' }));
+  const one = KEY_ONE.exec(line);
+  if (one) {
+    const rest = one[2].trim();
+    return [{ number: Number(one[1]), letter: KEY_LETTER.exec(rest)?.[1].toLowerCase() || null, text: rest }];
+  }
+  if (LONE_LETTER.test(line)) return [{ number: null, letter: line.replace(/[^a-h]/gi, '').toLowerCase(), text: '' }];
+  return null;
+}
+
+// Gives each question its answer from the key (keyAnswer, and answer unless
+// the question has its own Answer line). An answer written out in words is
+// matched to the choice with those words.
+function applyKey(blocks, entries) {
+  const unnumbered = blocks.every((block) => block.number == null);
+  // A key that's part of the same Word list as the questions carries on their
+  // numbering (21, 22, … after 20 questions): count it from 1 again.
+  const numbers = entries.filter((entry) => entry.number != null).map((entry) => entry.number);
+  const lastQuestion = Math.max(0, ...blocks.map((block) => block.number || 0));
+  const shift = !unnumbered && numbers.length && Math.min(...numbers) > lastQuestion ? Math.min(...numbers) - 1 : 0;
+  let previous = 0;
+  for (const entry of entries) {
+    if (entry.label) { previous = entry.number - shift - 1; continue; }
+    const number = entry.number != null ? entry.number - shift : previous + 1;
+    previous = number;
+    const block = unnumbered ? blocks[number - 1] : blocks.find((item) => item.number === number);
+    if (!block) continue;
+    const afterLetter = samePrompt(entry.text.replace(KEY_LETTER, '').replace(/^[\s.):\-–]+/, ''));
+    const byText = block.choices.find((choice) => {
+      const words = samePrompt(choice.text);
+      return words === samePrompt(entry.text) || (afterLetter && words === afterLetter);
+    });
+    const letter = byText?.letter || entry.letter;
+    if (!letter) continue;
+    block.keyAnswer = letter;
+    if (!block.answer) block.answer = letter;
+  }
+}
+
+// The pasted text in blocks: { prompt, choices, answer, number, start, end },
+// where start and end are the block's first and last line in the text. An
+// answer key at the end isn't a block: it fills in the questions' answers.
 function readBlocks(text) {
   const blocks = [];
+  const keyEntries = [];
+  let inKey = false;
   let current = null;
   text.replace(/\r\n?/g, '\n').split('\n').forEach((raw, index) => {
     const line = raw.replace(/ /g, ' ').replace(/\t/g, ' ').trim();
     if (!line) return;
+    const heading = blocks.length ? KEY_HEADING.exec(line) : null;
+    // "Answer Key", "Answer Key (Pre-test)" or "Answers: 1. B 2. A", not a sentence that starts with "Answers".
+    if (heading && (!heading[1] || readKeyLine(heading[1]) || (heading[1].length <= 30 && !heading[1].includes('?')))) {
+      inKey = true;
+      current = null;
+      keyEntries.push(...(readKeyLine(heading[1]) || []));
+      return;
+    }
+    // Without a heading, the key starts at the first "1. B" after the questions.
+    if (inKey || (blocks.some((block) => block.choices.length) && KEY_START.test(line) && !line.endsWith('?'))) {
+      const entries = readKeyLine(line);
+      if (entries) { inKey = true; current = null; keyEntries.push(...entries); return; }
+      inKey = false; // something else after the key: read it as questions again
+    }
     const answer = ANSWER_RE.exec(line);
     if (answer && current) { current.answer = answer[1].toLowerCase(); current.end = index; return; }
     const choice = readChoice(line);
     if (choice && current && !current.answer) { current.choices.push(choice); current.end = index; return; }
-    if (choice) { current = { prompt: '', choices: [choice], answer: null, start: index, end: index }; blocks.push(current); return; }
+    if (choice) { current = { prompt: '', choices: [choice], answer: null, number: null, start: index, end: index }; blocks.push(current); return; }
     const numbered = NUM_RE.exec(line);
     if (!current || current.choices.length || current.answer || numbered) {
-      current = { prompt: numbered ? numbered[2].trim() : line, choices: [], answer: null, start: index, end: index };
+      current = { prompt: numbered ? numbered[2].trim() : line, choices: [], answer: null, number: numbered ? Number(numbered[1]) : null, start: index, end: index };
       blocks.push(current);
       return;
     }
     current.prompt += ` ${line}`;
     current.end = index;
   });
+  applyKey(blocks, keyEntries);
   return blocks;
 }
 
@@ -98,16 +174,23 @@ export function readPastedQuestions(text, existingPrompts = []) {
       correctOption: problem ? -1 : correct,
       problem: problem || null,
       repeat, // a copy of a question that's saved or already in the box, not a mistake to fix
+      keyAnswer: block.keyAnswer || null, // its answer from the answer key, if the key gave one
       start: block.start,
       end: block.end,
     };
   });
 }
 
-// The text of the questions that weren't added, so they stay in the box.
+// The text of the questions that weren't added, so they stay in the box. A
+// question whose answer came from the answer key keeps it as an Answer line,
+// since the key itself isn't left in the box.
 export function leftoverText(text, questions) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  return questions.map((question) => lines.slice(question.start, question.end + 1).join('\n')).join('\n\n');
+  return questions.map((question) => {
+    const own = lines.slice(question.start, question.end + 1).join('\n');
+    const hasAnswerLine = lines.slice(question.start, question.end + 1).some((line) => ANSWER_RE.test(line.trim()));
+    return question.keyAnswer && !hasAnswerLine ? `${own}\nAnswer: ${question.keyAnswer}` : own;
+  }).join('\n\n');
 }
 
 // Where a question sits in the text: [first character, last character].
