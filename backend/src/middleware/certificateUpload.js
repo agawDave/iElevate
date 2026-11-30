@@ -18,6 +18,8 @@ const CERTIFICATE_TYPES = {
 };
 
 const upload = multer({
+  // File names arrive as UTF-8 (accents, dashes); without this they're read as Latin-1 and garbled.
+  defParamCharset: 'utf8',
   storage: multer.diskStorage({
     destination: certificateDirectory,
     filename: (req, file, callback) => {

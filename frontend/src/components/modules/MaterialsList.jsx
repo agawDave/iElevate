@@ -1,10 +1,15 @@
+import { useCallback, useState } from 'react';
 import EmptyState from '../ui/EmptyState';
+import DocxViewer from './DocxViewer';
 
 const RESOURCE_LABEL = { link: 'External link', video: 'Video', pdf: 'PDF', docx: 'Word document', excel: 'Excel spreadsheet' };
-const OPEN_LABEL = { video: 'Open video', pdf: 'Open PDF', docx: 'Download Word file', excel: 'Download Excel file' };
+const OPEN_LABEL = { video: 'Open video', pdf: 'Open PDF', docx: 'Download', excel: 'Download Excel file' };
 
 // A topic's materials, added by the specialist, who can remove them.
+// Word files can be read on the page (View) as well as downloaded.
 export default function MaterialsList({ resources, onRemove, error }) {
+  const [viewing, setViewing] = useState(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
   if (!resources?.length) {
     return <div className="rounded-xl border border-stone-200 bg-white"><EmptyState icon="doc" compact title="No materials for this topic yet" /></div>;
   }
@@ -29,9 +34,14 @@ export default function MaterialsList({ resources, onRemove, error }) {
                 {resource.type === 'link' ? (
                   <a href={resource.url} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-brand-600 px-3.5 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">Open link</a>
                 ) : resource.fileUrl ? (
-                  <a href={resource.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-brand-600 px-3.5 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
-                    {OPEN_LABEL[resource.type] || 'Open file'}
-                  </a>
+                  <>
+                    {resource.type === 'docx' && (
+                      <button type="button" onClick={() => setViewing(resource)} className="rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700">View</button>
+                    )}
+                    <a href={resource.fileUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-brand-600 px-3.5 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
+                      {OPEN_LABEL[resource.type] || 'Open file'}
+                    </a>
+                  </>
                 ) : (
                   <p role="alert" className="text-xs text-red-600">{resource.accessError || 'Resource unavailable'}</p>
                 )}
@@ -52,6 +62,7 @@ export default function MaterialsList({ resources, onRemove, error }) {
         ))}
       </ul>
       {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      {viewing && <DocxViewer resource={viewing} onClose={closeViewer} />}
     </>
   );
 }
