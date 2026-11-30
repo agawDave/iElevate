@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { DetailPanel, DetailRow } from '../admin/Directory';
-import { DAYS, LEARNING_MODES, TIME_BLOCKS } from '../../lib/circumstances';
+import { DAYS, LEARNING_MODES, TIME_BLOCKS } from '../../lib/preferredSetup';
 import {
   BAND_LABELS,
   BAND_STYLES,

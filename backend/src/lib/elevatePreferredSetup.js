@@ -1,6 +1,6 @@
-// Learning circumstances used to match a beneficiary with the specialist
+// The preferred setup used to match a beneficiary with the specialist
 // whose situation aligns with theirs. Keep these values in sync with
-// frontend/src/lib/circumstances.js.
+// frontend/src/lib/preferredSetup.js.
 const { livesAbroad } = require('./places');
 
 const LEARNING_MODES = ['face_to_face', 'online', 'radio'];
@@ -43,7 +43,7 @@ function barangayKey(value) {
     .replace(/[^a-z0-9]+/g, '');
 }
 
-function circumstancesFromRow(row) {
+function preferredSetupFromRow(row) {
   return {
     learningModes: parseList(row?.learning_modes).filter((mode) => LEARNING_MODES.includes(mode)),
     availability: parseList(row?.availability).filter((slot) => AVAILABILITY_SLOTS.includes(slot)),
@@ -60,22 +60,22 @@ function circumstancesFromRow(row) {
 
 // A beneficiary needs a place (barangay, or city outside the Philippines)
 // so face-to-face specialists can be compared.
-function isComplete(circumstances, userType) {
-  if (!circumstances.learningModes.length || !circumstances.availability.length) return false;
+function isComplete(setup, userType) {
+  if (!setup.learningModes.length || !setup.availability.length) return false;
   if (userType === 'beneficiary') {
-    return Boolean(circumstances.deviceAccess && circumstances.internetAccess
-      && (circumstances.barangay || circumstances.city));
+    return Boolean(setup.deviceAccess && setup.internetAccess
+      && (setup.barangay || setup.city));
   }
   return userType === 'specialist';
 }
 
 // Online classes need a device and an internet connection. Beneficiaries
 // outside the Philippines learn online only (they use iELEVATE online anyway).
-function feasibleModes(circumstances) {
-  if (!circumstances?.learningModes?.length) return null;
-  if (livesAbroad(circumstances.country)) return ['online'];
-  const offline = circumstances.deviceAccess === 'none' || circumstances.internetAccess === 'none';
-  return circumstances.learningModes.filter((mode) => !(mode === 'online' && offline));
+function feasibleModes(setup) {
+  if (!setup?.learningModes?.length) return null;
+  if (livesAbroad(setup.country)) return ['online'];
+  const offline = setup.deviceAccess === 'none' || setup.internetAccess === 'none';
+  return setup.learningModes.filter((mode) => !(mode === 'online' && offline));
 }
 
 function uniqueValidList(value, allowed) {
@@ -84,7 +84,7 @@ function uniqueValidList(value, allowed) {
   return allowed.filter((item) => value.includes(item));
 }
 
-function validateCircumstances(body, userType, { country = null } = {}) {
+function validatePreferredSetup(body, userType, { country = null } = {}) {
   const input = body || {};
   const learningModes = uniqueValidList(input.learningModes, LEARNING_MODES);
   if (!learningModes || !learningModes.length) {
@@ -169,7 +169,7 @@ function fitsFreeTime(slots, startsAt, endsAt) {
 }
 
 // Compares one beneficiary with one specialist who teaches the topic.
-// Unknown circumstances (not filled in yet) neither block nor add to a match.
+// An unknown preferred setup (not filled in yet) neither block nor add to a match.
 function evaluateMatch(learner, specialist) {
   const reasons = [];
   let score = 0;
@@ -236,9 +236,9 @@ module.exports = {
   AVAILABILITY_SLOTS,
   DEVICE_ACCESS,
   INTERNET_ACCESS,
-  circumstancesFromRow,
+  preferredSetupFromRow,
   isComplete,
-  validateCircumstances,
+  validatePreferredSetup,
   evaluateMatch,
   describeWaiting,
   describeSlots,

@@ -11,7 +11,7 @@ import {
   LEARNING_MODES,
   TIME_BLOCKS,
   slotKey,
-} from '../lib/circumstances';
+} from '../lib/preferredSetup';
 import { SkeletonLines } from './ui/Skeleton';
 
 const EMPTY = {
@@ -62,7 +62,7 @@ function GroupHeading({ title, hint, controls }) {
 
 // askPlace: onboarding asks for the beneficiary's address here (it's saved to
 // the Profile); elsewhere the address is edited on the Profile and shown read-only.
-export default function CircumstancesForm({ userType, onSaved, submitLabel, askPlace = false }) {
+export default function PreferredSetupForm({ userType, onSaved, submitLabel, askPlace = false }) {
   const isBeneficiary = userType === 'beneficiary';
   const [form, setForm] = useState(EMPTY);
   const [place, setPlace] = useState(EMPTY_PLACE);
@@ -74,12 +74,12 @@ export default function CircumstancesForm({ userType, onSaved, submitLabel, askP
   useEffect(() => {
     let active = true;
     Promise.all([
-      axiosClient.get('/users/me/circumstances'),
+      axiosClient.get('/users/me/preferred-setup'),
       axiosClient.get('/users/me'),
     ])
-      .then(([circumstancesResponse, profileResponse]) => {
+      .then(([setupResponse, profileResponse]) => {
         if (!active) return;
-        const data = circumstancesResponse.data.data;
+        const data = setupResponse.data.data;
         setForm({
           learningModes: data.learningModes || [],
           availability: data.availability || [],
@@ -129,7 +129,7 @@ export default function CircumstancesForm({ userType, onSaved, submitLabel, askP
     setMessage('');
     try {
       if (isBeneficiary && askPlace) await axiosClient.patch('/users/me', placePayload(place));
-      await axiosClient.put('/users/me/circumstances', isBeneficiary
+      await axiosClient.put('/users/me/preferred-setup', isBeneficiary
         ? {
           learningModes: modes,
           availability: form.availability,

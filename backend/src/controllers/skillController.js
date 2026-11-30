@@ -6,9 +6,6 @@ const {
 const { PROFICIENCY_LEVELS, LEARNER_LEVELS, parseList } = require('../lib/elevateTeachingFit');
 const { offeredSql, loadPhases } = require('../lib/programPhases');
 
-const MAX_CERTIFICATIONS = 8;
-const MAX_CERTIFICATION_LENGTH = 100;
-
 async function searchSkills(req, res) {
   const q = (req.query.q || '').trim();
   const params = [];
@@ -70,7 +67,6 @@ async function listMySkills(req, res) {
   const [rows] = await pool.query(
     `SELECT us.id, us.relation_type, us.proficiency, us.years_experience, us.description,
             us.learning_status, us.status_reason, us.learner_levels, us.max_learners,
-            us.certifications, us.elevate_phases_taught,
             s.id AS skill_id, s.name AS skill_name, c.name AS category
      FROM user_skills us JOIN skills s ON s.id = us.skill_id
      JOIN skill_categories c ON c.id = s.category_id
@@ -82,8 +78,6 @@ async function listMySkills(req, res) {
     data: rows.map((row) => ({
       ...row,
       learner_levels: parseList(row.learner_levels),
-      certifications: parseList(row.certifications),
-      elevate_phases_taught: parseList(row.elevate_phases_taught),
     })),
   });
 }
@@ -102,20 +96,9 @@ function validateTeachingDetail(input) {
     return { error: 'Years of experience must be from 0 to 60.' };
   }
 
-  const certifications = detail.certifications === undefined ? [] : detail.certifications;
-  if (!Array.isArray(certifications) || certifications.length > MAX_CERTIFICATIONS
-    || certifications.some((item) => typeof item !== 'string' || !item.trim() || item.trim().length > MAX_CERTIFICATION_LENGTH)) {
-    return { error: `List up to ${MAX_CERTIFICATIONS} certifications, each up to ${MAX_CERTIFICATION_LENGTH} characters.` };
-  }
-
   const learnerLevels = detail.learnerLevels === undefined ? [] : detail.learnerLevels;
   if (!Array.isArray(learnerLevels) || learnerLevels.some((level) => !LEARNER_LEVELS.includes(level))) {
     return { error: 'Choose beginners, developing learners, or both.' };
-  }
-
-  const phases = detail.phasesTaught === undefined ? [] : detail.phasesTaught;
-  if (!Array.isArray(phases) || phases.some((phase) => !Number.isInteger(phase) || phase < 1 || phase > 4)) {
-    return { error: 'Choose ELEVATE phases from Phase 1 to Phase 4.' };
   }
 
   const rawLimit = detail.maxLearners;
@@ -129,17 +112,15 @@ function validateTeachingDetail(input) {
       skillId,
       proficiency,
       years: years === null ? null : Math.round(years * 10) / 10,
-      certifications: [...new Set(certifications.map((item) => item.trim()))],
       // Both levels (or none) means the specialist takes any learner.
       learnerLevels: LEARNER_LEVELS.filter((level) => learnerLevels.includes(level)),
-      phases: [...new Set(phases)].sort(),
       maxLearners,
     },
   };
 }
 
-// Skill-check Part D: per topic a specialist teaches, their level, the learner
-// levels they take, a learner limit, certifications and earlier ELEVATE phases.
+// Skill-check Part D: per topic a specialist teaches, their level, years of
+// experience, the learner levels they take and a learner limit.
 async function updateTeachingDetails(req, res) {
   const [users] = await pool.query("SELECT user_type FROM users WHERE id = ? AND status = 'active'", [req.user.id]);
   if (users[0]?.user_type !== 'specialist') {
@@ -171,15 +152,12 @@ async function updateTeachingDetails(req, res) {
   for (const detail of details) {
     await pool.query(
       `UPDATE user_skills
-       SET proficiency = ?, years_experience = ?, certifications = ?, learner_levels = ?,
-           elevate_phases_taught = ?, max_learners = ?
+       SET proficiency = ?, years_experience = ?, learner_levels = ?, max_learners = ?
        WHERE user_id = ? AND skill_id = ? AND relation_type = 'teaches'`,
       [
         detail.proficiency,
         detail.years,
-        detail.certifications.length ? JSON.stringify(detail.certifications) : null,
         detail.learnerLevels.length === 1 ? JSON.stringify(detail.learnerLevels) : null,
-        detail.phases.length ? JSON.stringify(detail.phases) : null,
         detail.maxLearners,
         req.user.id,
         detail.skillId,

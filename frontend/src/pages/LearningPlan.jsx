@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
 import PageHeader, { HeaderStat, headerButtonClass, headerPrimaryClass } from '../components/layout/PageHeader';
 import TopicPicker from '../components/TopicPicker';
-import CircumstancesForm from '../components/CircumstancesForm';
+import PreferredSetupForm from '../components/PreferredSetupForm';
 import TeachingDetailsForm from '../components/TeachingDetailsForm';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
-import { DAYS, LEARNING_MODES, TIME_BLOCKS, slotKey } from '../lib/circumstances';
+import { DAYS, LEARNING_MODES, TIME_BLOCKS, slotKey } from '../lib/preferredSetup';
 import { SkeletonLines } from '../components/ui/Skeleton';
 
 // "My Learning Plan" (beneficiaries) / "My Teaching Plan" (specialists):
@@ -97,12 +97,12 @@ function SkillMap({ check }) {
 }
 
 // Learning modes, device, internet and the weekly schedule at a glance; Edit opens the form.
-function CircumstancesPanel({ userType, title, description }) {
+function PreferredSetupPanel({ userType, title, description }) {
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const load = useCallback(() => {
-    axiosClient.get('/users/me/circumstances')
+    axiosClient.get('/users/me/preferred-setup')
       .then((response) => setData(response.data.data))
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load your details.'));
   }, []);
@@ -126,7 +126,7 @@ function CircumstancesPanel({ userType, title, description }) {
       {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
       {editing ? (
         <div>
-          <CircumstancesForm userType={userType} onSaved={() => { setEditing(false); load(); }} />
+          <PreferredSetupForm userType={userType} onSaved={() => { setEditing(false); load(); }} />
           <button type="button" onClick={() => setEditing(false)} className="mt-3 text-sm text-slate-500 hover:text-slate-800">Cancel</button>
         </div>
       ) : !data ? <SkeletonLines lines={5} label="Loading your schedule…" /> : (
@@ -228,7 +228,7 @@ export default function LearningPlan() {
             )}
             {check?.completed && <SkillMap check={check} />}
           </Section>
-          <CircumstancesPanel
+          <PreferredSetupPanel
             userType="beneficiary"
             title="Your preferred setup"
             description="Your specialist for each topic is assigned from these details. Update them whenever your situation changes."
@@ -245,7 +245,7 @@ export default function LearningPlan() {
           >
             <TeachingDetailsForm refreshKey={teachingTopicsVersion} />
           </Section>
-          <CircumstancesPanel
+          <PreferredSetupPanel
             userType="specialist"
             title="Your preferred setup"
             description="Beneficiaries are matched to you when their schedule, learning mode, and barangay align with yours. Face-to-face sessions are booked inside your free times."

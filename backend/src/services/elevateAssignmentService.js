@@ -1,15 +1,15 @@
 const { pool } = require('../config/db');
 const {
-  circumstancesFromRow,
+  preferredSetupFromRow,
   evaluateMatch,
-} = require('../lib/elevateCircumstances');
+} = require('../lib/elevatePreferredSetup');
 const { evaluateTeachingFit, describeTeachingWaiting } = require('../lib/elevateTeachingFit');
 const { ACTIVE_TOPIC_LIMIT } = require('../lib/elevateSkillCheck');
 const { offeredSql, loadPrerequisiteSlugs } = require('../lib/programPhases');
 
-// Circumstances plus the Profile address (country, province or state, city,
+// The preferred setup plus the Profile address (country, province or state, city,
 // barangay), which is where both learners and specialists say where they are.
-async function loadCircumstances(connection, userIds) {
+async function loadPreferredSetups(connection, userIds) {
   if (!userIds.length) return new Map();
   const [rows] = await connection.query(
     `SELECT c.*, u.id AS user_id, u.country, u.province, u.state_region,
@@ -19,7 +19,7 @@ async function loadCircumstances(connection, userIds) {
      WHERE u.id IN (?)`,
     [userIds]
   );
-  return new Map(rows.map((row) => [Number(row.user_id), circumstancesFromRow(row)]));
+  return new Map(rows.map((row) => [Number(row.user_id), preferredSetupFromRow(row)]));
 }
 
 function parseReasons(value) {
@@ -34,7 +34,7 @@ async function lockLearner(connection, learnerId) {
 }
 
 // Everything needed to compare a learner with the specialists who teach their
-// topics: who teaches what, their loads and circumstances, the learner's
+// topics: who teaches what, their loads and preferred setups, the learner's
 // assignments, and who declined them.
 async function loadMatchingContext(connection, learnerId) {
   // The learner's topics that are offered this year, plus any topic a
@@ -99,8 +99,8 @@ async function loadMatchingContext(connection, learnerId) {
     : [[]];
   const topicLoad = new Map(topicLoadRows.map((row) => [`${row.specialist_id}:${row.module_id}`, Number(row.learners)]));
 
-  const circumstances = await loadCircumstances(connection, [learnerId, ...specialistIds]);
-  const learner = circumstances.get(learnerId) || null;
+  const setups = await loadPreferredSetups(connection, [learnerId, ...specialistIds]);
+  const learner = setups.get(learnerId) || null;
 
   const [existingRows] = await connection.query(
     `SELECT module_id, specialist_id, matched_skill_id, match_score, assignment_status,
@@ -119,7 +119,7 @@ async function loadMatchingContext(connection, learnerId) {
   );
 
   // How each specialist who teaches the topic (and hasn't declined this
-  // learner) fits: teaching level and limits, then circumstances.
+  // learner) fits: teaching level and limits, then the preferred setup.
   function evaluate(topic, currentSpecialistId = null) {
     const moduleId = Number(topic.module_id);
     return candidates
@@ -138,7 +138,7 @@ async function loadMatchingContext(connection, learnerId) {
           currentLearners: topicLoad.get(`${specialistId}:${moduleId}`) || 0,
         });
         if (!fit.eligible) return { ...base, ...fit };
-        const match = evaluateMatch(learner, circumstances.get(specialistId) || null);
+        const match = evaluateMatch(learner, setups.get(specialistId) || null);
         if (!match.eligible) return { ...base, ...match };
         return {
           ...base,
@@ -343,7 +343,7 @@ async function recomputeElevateAssignments(beneficiaryId, connection = pool) {
   );
 }
 
-// A specialist's topics or circumstances changed, so every beneficiary's
+// A specialist's topics or preferred setup changed, so every beneficiary's
 // best fit may have changed too.
 async function recomputeAssignmentsForSpecialist() {
   const [users] = await pool.query(

@@ -1,6 +1,7 @@
 const { pool } = require('../config/db');
 const { offeredOrInUseSql } = require('../lib/programPhases');
 const { loadFaceToFace } = require('../lib/moduleTests');
+const { STEPS, progressStep, attentionReason } = require('../lib/reportProgress');
 
 // Tracking and reporting for the admin: the activity log, and reports on
 // participation, progress and completed engagements.
@@ -21,10 +22,10 @@ const MAX_SPAN_DAYS = 3 * 366;
 // Face-to-face attendance, one row per beneficiary who came: a one-on-one
 // session held, or an open session the specialist marked them as attending.
 const FACE_TO_FACE_SQL = `(
-  SELECT ms.id AS session_id, ms.module_id, ms.specialist_id, ms.starts_at, ms.beneficiary_id
+  SELECT ms.id AS session_id, ms.module_id, ms.specialist_id, ms.starts_at, ms.ends_at, ms.beneficiary_id
   FROM module_sessions ms WHERE ms.status = 'completed' AND ms.is_open = 0
   UNION ALL
-  SELECT ms.id, ms.module_id, ms.specialist_id, ms.starts_at, sa.beneficiary_id
+  SELECT ms.id, ms.module_id, ms.specialist_id, ms.starts_at, ms.ends_at, sa.beneficiary_id
   FROM module_sessions ms JOIN module_session_attendees sa ON sa.session_id = ms.id AND sa.attended = 1
   WHERE ms.status = 'completed' AND ms.is_open = 1)`;
 
@@ -236,7 +237,7 @@ async function getReport(req, res) {
 
   const [
     loginPeople, sessionPeople, answersDaily, faceToFaceDaily, attendanceDaily, sessionsDaily, appliedDaily, acceptedDaily, certificatesDaily,
-    activeSpecialistRows,
+    activeSpecialistRows, faceLengths, [attendance],
   ] = await Promise.all([
     // Beneficiaries and specialists who logged in, once per day (logins aren't tied to a topic).
     q(`SELECT DISTINCT DATE_FORMAT(l.created_at, '%Y-%m-%d') AS day, l.user_id AS id, u.user_type
@@ -283,12 +284,40 @@ async function getReport(req, res) {
        JOIN users s ON s.id = l.user_id AND s.user_type = 'specialist' AND s.role NOT IN ('admin', 'moderator')
        ${topicFiltered ? `JOIN learning_modules lm ON lm.id = l.module_id AND ${T.sql}` : ''}
        WHERE l.action <> 'registered' AND ${inRange('l.created_at')}`, [...(topicFiltered ? T.params : []), ...R]),
+    // Face-to-face hours: each beneficiary who came, with the session's length.
+    q(`SELECT f.session_id, TIMESTAMPDIFF(MINUTE, f.starts_at, f.ends_at) AS minutes
+       FROM ${FACE_TO_FACE_SQL} f
+       JOIN learning_modules lm ON lm.id = f.module_id AND ${T.sql}
+       JOIN users b ON b.id = f.beneficiary_id AND ${LEARNERS}
+       WHERE ${inRange('f.starts_at')}`, [...T.params, ...R]),
+    // Face-to-face attendance: of the beneficiaries expected (one-on-one sessions held
+    // or missed, and who said they'd come to an open session held), how many came.
+    q(`SELECT COALESCE(SUM(x.came), 0) AS came, COUNT(*) AS expected FROM (
+         SELECT ms.status = 'completed' AS came FROM module_sessions ms
+         JOIN learning_modules lm ON lm.id = ms.module_id AND ${T.sql}
+         JOIN users b ON b.id = ms.beneficiary_id AND ${LEARNERS}
+         WHERE ms.is_open = 0 AND ms.status IN ('completed', 'no_show') AND ${inRange('ms.starts_at')}
+         UNION ALL
+         SELECT COALESCE(sa.attended, 0) FROM module_sessions ms
+         JOIN module_session_attendees sa ON sa.session_id = ms.id
+         JOIN learning_modules lm ON lm.id = ms.module_id AND ${T.sql}
+         JOIN users b ON b.id = sa.beneficiary_id AND ${LEARNERS}
+         WHERE ms.is_open = 1 AND ms.status = 'completed' AND ${inRange('ms.starts_at')}) x`,
+      [...T.params, ...R, ...T.params, ...R]),
   ]);
   const total = (rows) => rows.reduce((sum, row) => sum + Number(row.n), 0);
   const distinct = (rows, key) => new Set(rows.map((row) => row[key]).filter(Boolean)).size;
   // Users on the chart: each person once per day (or week), however often they logged in.
   const { indexOf } = makeBuckets(range.from, range.to);
   const usersDaily = [...new Map(loginPeople.map((row) => [`${indexOf(row.day)}:${row.id}`, { day: row.day, n: 1 }])).values()];
+  // Hours held count each session once; person-hours count each beneficiary who came.
+  const sessionMinutes = new Map(faceLengths.map((row) => [row.session_id, Number(row.minutes) || 0]));
+  const faceToFaceSummary = {
+    minutes: [...sessionMinutes.values()].reduce((sum, minutes) => sum + minutes, 0),
+    personMinutes: faceLengths.reduce((sum, row) => sum + (Number(row.minutes) || 0), 0),
+    came: Number(attendance.came),
+    expected: Number(attendance.expected),
+  };
 
   // ---- participation, per beneficiary and specialist
   const perUser = (rows) => new Map(rows.map((row) => [Number(row.id), Number(row.n)]));
@@ -380,26 +409,30 @@ async function getReport(req, res) {
     || a.role.localeCompare(b.role)
     || (b.logins + b.sessions + b.certificates) - (a.logins + a.sessions + a.certificates)
     || a.name.localeCompare(b.name));
-  // Sex, age and goal are about beneficiaries.
+  // Sex, age, goal and barangay are about beneficiaries.
   const beneficiaryRows = participationRows.filter((row) => row.role === 'beneficiary');
   const activeRows = beneficiaryRows.filter((row) => row.active);
+  const placeOf = (row) => (row.barangay ? [row.barangay, row.city].filter(Boolean).join(', ') : 'not_given');
   const demographics = {
+    barangay: { all: countBy(beneficiaryRows, placeOf), active: countBy(activeRows, placeOf) },
     sex: { all: countBy(beneficiaryRows, (row) => row.sex || 'not_given'), active: countBy(activeRows, (row) => row.sex || 'not_given') },
     age: { all: countBy(beneficiaryRows, (row) => ageGroup(row.age)), active: countBy(activeRows, (row) => ageGroup(row.age)) },
     goal: { all: countBy(beneficiaryRows, (row) => row.goal || 'not_given'), active: countBy(activeRows, (row) => row.goal || 'not_given') },
   };
 
   // ---- progress in the period, per learner and topic
-  const [topics, pairs, hoursRows, skills, testAttempts, answersInRange, allTests, sessionsInRange, faceInRange] = await Promise.all([
+  const [topics, pairs, hoursRows, skills, testAttempts, answersInRange, allTests, sessionsInRange, faceInRange, lastActivity] = await Promise.all([
     q(`SELECT lm.id, lm.title, lm.phase FROM learning_modules lm
        WHERE ${T.sql} AND lm.approval_status = 'approved' ORDER BY lm.sort_order, lm.id`, T.params),
     q(`SELECT a.beneficiary_id, a.module_id, a.assignment_status, a.applied_at, a.assigned_at,
-              b.full_name AS learner_name, s.full_name AS specialist_name, s.id AS specialist_id, cert.issued_at AS completed_at
+              b.full_name AS learner_name, s.full_name AS specialist_name, s.id AS specialist_id, cert.issued_at AS completed_at,
+              conn.post_test_opened_at
        FROM elevate_module_assignments a
        JOIN learning_modules lm ON lm.id = a.module_id AND ${T.sql}
        JOIN users b ON b.id = a.beneficiary_id AND ${LEARNERS}
        LEFT JOIN users s ON s.id = a.specialist_id
        LEFT JOIN module_certificates cert ON cert.user_id = a.beneficiary_id AND cert.module_id = a.module_id
+       LEFT JOIN module_connections conn ON conn.beneficiary_id = a.beneficiary_id AND conn.module_id = a.module_id
        WHERE a.assignment_status IN ('pending', 'assigned')
        ORDER BY lm.sort_order, b.full_name`, [...T.params]),
     loadFaceToFace({}),
@@ -440,6 +473,11 @@ async function getReport(req, res) {
        JOIN users b ON b.id = f.beneficiary_id AND ${LEARNERS}
        WHERE ${inRange('f.starts_at')}
        GROUP BY f.module_id, f.beneficiary_id`, [...T.params, ...R]),
+    // Each learner's last action on each topic (answers, tests, messages, …), any time.
+    q(`SELECT l.module_id, l.user_id, MAX(l.created_at) AS at FROM user_activity_log l
+       JOIN learning_modules lm ON lm.id = l.module_id AND ${T.sql}
+       JOIN users b ON b.id = l.user_id AND ${LEARNERS}
+       GROUP BY l.module_id, l.user_id`, [...T.params]),
   ]);
   const faceToFaceByPair = new Map(hoursRows.map((item) => [`${item.moduleId}:${item.beneficiaryId}`, item]));
   const testByPair = new Map();
@@ -507,20 +545,34 @@ async function getReport(req, res) {
     };
   // Only learners and topics where something happened in the period.
   }).filter(({ period }) => period.applied || period.accepted || period.completed || period.answers || period.sessions || period.faceToFace || period.tests.length);
-  // Per topic, what happened in the period (the Progress chart).
-  const progressByTopic = topics.map((topic) => {
-    const rows = progressRows.filter((row) => Number(row.moduleId) === Number(topic.id));
-    return {
-      moduleId: topic.id,
-      title: topic.title,
-      phase: topic.phase,
-      applied: rows.filter((row) => row.period.applied).length,
-      accepted: rows.filter((row) => row.period.accepted).length,
-      completed: rows.filter((row) => row.period.completed).length,
-      preTests: rows.filter((row) => row.period.tests.includes('pre')).length,
-      postTests: rows.filter((row) => row.period.tests.includes('post')).length,
-    };
+
+  // ---- where each learner stands today (any time, not just the period)
+  const lastActivityBy = new Map(lastActivity.map((row) => [pairKey(row.module_id, row.user_id), row.at]));
+  const standing = pairs.filter((pair) => topicById.has(Number(pair.module_id))).map((pair) => {
+    const key = pairKey(pair.module_id, pair.beneficiary_id);
+    const test = testByPair.get(key) || { pre: null, post: null };
+    const step = progressStep({ status: pair.assignment_status, completedAt: pair.completed_at, postTestOpenedAt: pair.post_test_opened_at, preTestTaken: Boolean(test.pre) });
+    const attention = attentionReason({
+      step, appliedAt: pair.applied_at, assignedAt: pair.assigned_at, lastActivityAt: lastActivityBy.get(key), postTestTaken: Boolean(test.post),
+    });
+    return { pair, step, attention };
   });
+  const steps = Object.fromEntries(STEPS.map((step) => [step, standing.filter((item) => item.step === step).length]));
+  const REASON_ORDER = { not_marked: 0, waiting: 1, inactive: 2 };
+  const attention = standing.filter((item) => item.attention).map(({ pair, attention: why }) => ({
+    learnerId: pair.beneficiary_id,
+    learner: pair.learner_name,
+    moduleId: pair.module_id,
+    topic: topicById.get(Number(pair.module_id)).title,
+    specialist: pair.specialist_name,
+    ...why,
+  })).sort((a, b) => REASON_ORDER[a.reason] - REASON_ORDER[b.reason] || (b.days || 0) - (a.days || 0) || a.learner.localeCompare(b.learner));
+  // Of the beneficiaries accepted on each topic, how many are certified.
+  const completionByTopic = topics.map((topic) => {
+    const accepted = standing.filter((item) => Number(item.pair.module_id) === Number(topic.id) && item.step !== 'waiting');
+    const certified = accepted.filter((item) => item.step === 'certified').length;
+    return { moduleId: topic.id, title: topic.title, phase: topic.phase, accepted: accepted.length, certified, rate: accepted.length ? Math.round((certified / accepted.length) * 100) : null };
+  }).filter((row) => row.accepted);
 
   // ---- topic pre-test / post-test taken in the period, as % correct
   const percentOf = (attempt) => (Number(attempt.total) ? Math.round((Number(attempt.score) / Number(attempt.total)) * 100) : 0);
@@ -651,6 +703,12 @@ async function getReport(req, res) {
           beneficiaries: distinct(loginPeople.filter((row) => row.user_type === 'beneficiary'), 'id'),
           specialists: distinct(loginPeople.filter((row) => row.user_type === 'specialist'), 'id'),
         },
+        // Signing up isn't tied to a topic, so the topic filter doesn't change it.
+        newSignups: {
+          beneficiaries: participationRows.filter((row) => row.role === 'beneficiary' && inPeriod(row.joinedAt)).length,
+          specialists: participationRows.filter((row) => row.role === 'specialist' && inPeriod(row.joinedAt)).length,
+        },
+        faceToFace: faceToFaceSummary,
         completedBy: { beneficiaries: distinct(certificateRows, 'learner_id'), specialists: distinct(certificateRows, 'specialist_id') },
         inSessions: { beneficiaries: distinct(sessionPeople, 'beneficiary'), specialists: distinct(sessionPeople, 'specialist') },
         activitiesAnswered: total(answersDaily),
@@ -668,7 +726,9 @@ async function getReport(req, res) {
         demographics,
       },
       progress: {
-        byTopic: progressByTopic,
+        steps,
+        attention,
+        completionByTopic,
         learners: progressRows,
         tests: { ...summarizeTests(testsTaken), byTopic: testsByTopic, attempts: testAttemptRows },
       },

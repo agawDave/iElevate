@@ -4,7 +4,7 @@ import AppLayout from '../../components/layout/AppLayout';
 import { headerPrimaryClass } from '../../components/layout/PageHeader';
 import { AdminHeader, HeaderTabs, clearButtonClass, filterInputClass, filterLabelClass } from '../../components/admin/Directory';
 import axiosClient from '../../api/axiosClient';
-import { StackedTopicBars, WeeklyTrendChart } from '../../components/charts/PipelineCharts';
+import { WeeklyTrendChart } from '../../components/charts/PipelineCharts';
 import { BAND_LABELS, SEX_LABELS } from '../../lib/profileLabels';
 import { csvDate, downloadCsv } from '../../lib/csv';
 
@@ -32,14 +32,25 @@ const PRESETS = [
   { key: 'custom', label: 'Custom dates' },
 ];
 const STAGE_LABELS = { incoming: 'Incoming', ongoing: 'Ongoing', completed: 'Completed' };
-// What happened with each topic in the period (the Progress chart).
-const PERIOD_SERIES = [
-  { key: 'applied', label: 'Applied', color: '#FE8101' },
-  { key: 'accepted', label: 'Accepted', color: '#2563A8' },
-  { key: 'completed', label: 'Completed', color: '#1E7A4C' },
-  { key: 'preTests', label: 'Pre-test', color: '#6BA6E8' },
-  { key: 'postTests', label: 'Post-test', color: '#D14D72' },
+// Where a beneficiary stands on a topic today, in module order.
+const STEP_CARDS = [
+  { key: 'waiting', label: 'Waiting for a specialist', note: 'applied, not accepted yet' },
+  { key: 'preTest', label: 'Pre-test', note: 'accepted, pre-test not taken' },
+  { key: 'materials', label: 'Materials', note: 'pre-test done' },
+  { key: 'postTest', label: 'Post-test open', note: 'opened by the specialist' },
+  { key: 'certified', label: 'Certified', note: 'topic completed' },
 ];
+// Why a beneficiary and topic need the admin's attention.
+function attentionText(row) {
+  if (row.reason === 'waiting') return `Waiting ${row.days} days for ${row.specialist || 'a specialist'} to accept`;
+  if (row.reason === 'not_marked') return `Post-test taken, not marked as completed by ${row.specialist || 'the specialist'}`;
+  return `No activity for ${row.days} days`;
+}
+// Minutes as hours, to one decimal.
+const hours = (minutes) => Math.round(minutes / 6) / 10;
+// Barangays with the most active beneficiaries first; "not given" last.
+const byReach = ({ all, active }) => Object.keys(all)
+  .sort((a, b) => (a === 'not_given') - (b === 'not_given') || (active[b] || 0) - (active[a] || 0) || all[b] - all[a] || a.localeCompare(b));
 const TEST_LABELS = { pre: 'Pre-test', post: 'Post-test' };
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // "8 beneficiaries · 3 specialists"
@@ -256,8 +267,6 @@ export default function AdminReports() {
     tests: tests.preTaken + tests.postTaken,
     completed: summary.certificates,
   } : {};
-  // Only topics where something happened in the period.
-  const activeTopics = report ? report.progress.byTopic.filter((row) => PERIOD_SERIES.some((item) => row[item.key] > 0)) : [];
 
   return (
     <AppLayout>
@@ -336,21 +345,28 @@ export default function AdminReports() {
           >
             <Stats items={[
               {
-                label: 'Active beneficiaries and specialists',
+                label: 'Active',
                 value: summary.activeLearners + summary.activeSpecialists,
-                note: people({ beneficiaries: summary.activeLearners, specialists: summary.activeSpecialists }),
+                note: `${people({ beneficiaries: summary.activeLearners, specialists: summary.activeSpecialists })} · ${summary.loggedIn.beneficiaries + summary.loggedIn.specialists} logged in`,
               },
-              { label: 'Users', value: summary.loggedIn.beneficiaries + summary.loggedIn.specialists, note: `logged in: ${people(summary.loggedIn)}` },
-              { label: 'Modules completed', value: summary.certificates, note: people(summary.completedBy) },
+              { label: 'New sign-ups', value: summary.newSignups.beneficiaries + summary.newSignups.specialists, note: people(summary.newSignups) },
               {
                 label: 'Sessions',
                 value: summary.onlineSessions + summary.faceToFaceHeld,
                 note: `${people(summary.inSessions)} · ${summary.onlineSessions} online, ${summary.faceToFaceHeld} face-to-face`,
               },
+              {
+                label: 'Face-to-face',
+                value: `${hours(summary.faceToFace.minutes)} h`,
+                note: `${hours(summary.faceToFace.personMinutes)} person-hours · ${summary.faceToFace.expected ? `${summary.faceToFace.came} of ${summary.faceToFace.expected} came` : 'no one expected'}`,
+              },
             ]}
             />
             <WeeklyTrendChart trend={report.participation.trend.rows} series={PARTICIPATION_SERIES} unit={report.participation.trend.unit} />
-            <p className="mt-2 text-xs text-slate-500">Users are the beneficiaries and specialists who logged in. Logging in isn&apos;t tied to a topic, so the topic filter doesn&apos;t change it.</p>
+            <p className="mt-2 text-xs text-slate-500">Users are the beneficiaries and specialists who logged in. Logging in and signing up aren&apos;t tied to a topic, so the topic filter doesn&apos;t change them. Person-hours add up each beneficiary who came to a face-to-face session.</p>
+            <div className="mt-6">
+              <Breakdown title="Reach per barangay" counts={report.participation.demographics.barangay} order={byReach(report.participation.demographics.barangay)} labels={{ not_given: 'No barangay given' }} />
+            </div>
             {['beneficiary', 'specialist'].map((role) => {
               const rows = report.participation.people.filter((row) => row.role === role);
               return (
@@ -383,7 +399,7 @@ export default function AdminReports() {
           <Section
             hidden={tab !== 'progress'}
             title="Progress"
-            subtitle="What happened with each topic in this period. “Stage” is where the beneficiary stands today."
+            subtitle="Where beneficiaries stand on their topics today and who needs attention (any date), then what happened in this period."
             actions={(
               <CsvButton onClick={() => downloadCsv(`${fileStem}-progress.csv`, report.progress.learners, [
                 { label: 'Beneficiary', value: (row) => row.learner },
@@ -405,24 +421,34 @@ export default function AdminReports() {
               />
             )}
           >
-            <Stats items={[
-              { label: 'Applications', value: summary.applications },
-              { label: 'Accepted', value: summary.accepted },
-              { label: 'Completed', value: summary.certificates, note: 'certificates issued' },
-              { label: 'Active specialists', value: summary.activeSpecialists, note: 'did something in iELEVATE' },
-            ]}
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">Where beneficiaries stand today</h3>
+            <Stats items={STEP_CARDS.map((step) => ({ ...step, value: report.progress.steps[step.key] }))} />
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">Needs attention ({report.progress.attention.length})</h3>
+            <ReportTable
+              rows={report.progress.attention.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
+              limit={10}
+              emptyText="No one needs attention right now."
+              columns={[
+                { label: 'Beneficiary', render: (row) => row.learner },
+                { label: 'Topic', render: (row) => row.topic },
+                { label: 'Why', render: (row) => <span className="text-amber-800">{attentionText(row)}</span> },
+              ]}
             />
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Topics with something happening</h3>
-            <div className="mb-1 flex flex-wrap gap-4 text-xs text-slate-600">
-              {PERIOD_SERIES.map((item) => (
-                <span key={item.key} className="flex items-center gap-1.5">
-                  <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: item.color }} aria-hidden="true" />
-                  {item.label}
-                </span>
-              ))}
-            </div>
-            <StackedTopicBars rows={activeTopics} series={PERIOD_SERIES} visible={PERIOD_SERIES.map((item) => item.key)} emptyText="Nothing happened with any topic in this period." />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Each beneficiary and topic</h3>
+            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Completion per topic</h3>
+            {report.progress.completionByTopic.length ? (
+              <ul className="space-y-2">
+                {report.progress.completionByTopic.map((row) => (
+                  <li key={row.moduleId} className="grid grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-3 text-sm">
+                    <span className="truncate text-slate-800" title={row.title}>{row.title}</span>
+                    <span className="h-2.5 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+                      <span className="block h-full rounded-full bg-emerald-700 print:[print-color-adjust:exact]" style={{ width: `${row.rate}%` }} />
+                    </span>
+                    <span className="tabular-nums text-slate-600">{row.certified} of {row.accepted} certified · {row.rate}%</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-slate-500">No beneficiary has been accepted on a topic yet.</p>}
+            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Each beneficiary and topic in this period</h3>
             <ReportTable
               rows={report.progress.learners.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
               emptyText="No beneficiary did anything with a topic in this period."

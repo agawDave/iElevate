@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
-import CircumstancesForm from '../components/CircumstancesForm';
+import PreferredSetupForm from '../components/PreferredSetupForm';
 import SkillCheckQuestionnaire from '../components/skillCheck/SkillCheckQuestionnaire';
 import SkillCheckResults from '../components/skillCheck/SkillCheckResults';
 import axiosClient from '../api/axiosClient';
@@ -10,13 +10,13 @@ import { SkeletonLines } from '../components/ui/Skeleton';
 const STEPS = [
   { key: 'skill-check', label: 'Pre-assessment' },
   { key: 'results', label: 'Your topics' },
-  { key: 'circumstances', label: 'Preferred setup' },
+  { key: 'setup', label: 'Preferred setup' },
 ];
 
 const TITLES = {
   'skill-check': 'ELEVATE pre-assessment',
   results: 'Your ELEVATE topics',
-  circumstances: 'Your preferred setup',
+  setup: 'Your preferred setup',
 };
 
 // ELEVATE profiling: the pre-assessment (skill check) decides what the beneficiary
@@ -40,7 +40,7 @@ export default function LearningGoalsOnboarding() {
       setPreviousProfile(check.profile || null);
       setResults(check.results || []);
       const hasTopics = skillsResponse.data.data.some((skill) => skill.relation_type === 'wants_to_learn');
-      setStep(!retake && (check.completed || hasTopics) ? 'circumstances' : 'skill-check');
+      setStep(!retake && (check.completed || hasTopics) ? 'setup' : 'skill-check');
     });
     return () => { active = false; };
   }, [retake]);
@@ -84,16 +84,16 @@ export default function LearningGoalsOnboarding() {
               <SkillCheckResults results={results} />
               <button
                 type="button"
-                onClick={() => setStep('circumstances')}
+                onClick={() => setStep('setup')}
                 className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-accent-550"
               >
                 Continue
               </button>
             </div>
           )}
-          {step === 'circumstances' && (
+          {step === 'setup' && (
             <>
-              <CircumstancesForm
+              <PreferredSetupForm
                 userType="beneficiary"
                 askPlace
                 submitLabel="Find my specialists"

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { fitsFreeTime } = require('./elevateCircumstances');
+const { fitsFreeTime } = require('./elevatePreferredSetup');
 
 // 2026-11-25 is a Wednesday. Times are Philippine time (+08:00).
 const at = (time) => new Date(`2026-11-25T${time}:00+08:00`);

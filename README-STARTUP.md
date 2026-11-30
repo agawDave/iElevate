@@ -66,7 +66,7 @@ are "next up" until prerequisites are met or a current topic is finished. Retaki
 check after training is saved as a post-test. Questions and scoring live in
 `backend/src/lib/elevateSkillCheck.js`; the answer key never reaches the browser.
 
-Beneficiaries then describe their **circumstances**:
+Beneficiaries then describe their **preferred setup**:
 
 - learning mode: face-to-face, online, radio
 - weekly availability (morning / afternoon / evening per day)
@@ -75,8 +75,8 @@ Beneficiaries then describe their **circumstances**:
 
 Specialists choose the topics they teach and set their own learning modes, availability,
 and the barangays where they can hold face-to-face sessions. For each topic they can also
-give their level, the learners they take (beginners, developing learners, or both), a
-learner limit, certifications, and earlier ELEVATE phases they taught.
+give their level, years of experience, the learners they take (beginners, developing
+learners, or both), and a learner limit.
 
 For each active topic, the system assigns the specialist who teaches it and fits best:
 
@@ -90,7 +90,7 @@ For each active topic, the system assigns the specialist who teaches it and fits
 - More shared time slots and a matching face-to-face barangay rank a specialist higher.
 - Ties keep the current specialist, then go to whoever has fewer learners.
 
-Circumstances a specialist hasn't filled in yet don't block a match. If nobody fits,
+A preferred setup a specialist hasn't filled in yet don't block a match. If nobody fits,
 the topic shows as waiting with the reason, and the beneficiary is connected
 automatically once someone does. The Modules page shows each learner why their
 specialist was chosen.

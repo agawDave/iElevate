@@ -1,5 +1,5 @@
-// Learning circumstances used for specialist matching.
-// Keep values in sync with backend/src/lib/elevateCircumstances.js.
+// The preferred setup (learning modes, free times, device, internet, place) used for specialist matching.
+// Keep values in sync with backend/src/lib/elevatePreferredSetup.js.
 
 export const LEARNING_MODES = [
   {
@@ -61,6 +61,13 @@ export function describeFreeTimes(slots) {
   }).filter(Boolean).join(' · ');
 }
 
+// { value: '09:30', label: '9:30 AM' } for a time in minutes after midnight.
+function clock(m) {
+  const hour = Math.floor(m / 60);
+  const minute = String(m % 60).padStart(2, '0');
+  return { value: `${String(hour).padStart(2, '0')}:${minute}`, label: `${((hour + 11) % 12) + 1}:${minute} ${hour < 12 ? 'AM' : 'PM'}` };
+}
+
 // Start times every 30 minutes where a session of this length fits inside a
 // free block on that date ("2026-11-25"). Philippine time (UTC+8), like the server check.
 export function freeStartTimes(slots, date, minutes, now = Date.now()) {
@@ -69,11 +76,36 @@ export function freeStartTimes(slots, date, minutes, now = Date.now()) {
   return TIME_BLOCKS.filter((time) => slots.includes(slotKey(day, time.value))).flatMap((block) => {
     const starts = [];
     for (let m = block.from * 60; m + minutes <= block.to * 60; m += 30) {
-      const hour = Math.floor(m / 60);
-      const value = `${String(hour).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const label = `${((hour + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
-      if (new Date(`${date}T${value}:00+08:00`).getTime() > now) starts.push({ value, label, block });
+      const time = clock(m);
+      if (new Date(`${date}T${time.value}:00+08:00`).getTime() > now) starts.push({ ...time, block });
     }
     return starts;
   });
+}
+
+// End times every 30 minutes after a free start time ("10:30"), up to the end of
+// its free block. Empty when the start isn't a free start time that day.
+export function freeEndTimes(slots, date, start, now = Date.now()) {
+  const block = freeStartTimes(slots, date, 30, now).find((item) => item.value === start)?.block;
+  if (!block) return [];
+  const [hour, minute] = start.split(':').map(Number);
+  const ends = [];
+  for (let m = hour * 60 + minute + 30; m <= block.to * 60; m += 30) ends.push(clock(m));
+  return ends;
+}
+
+// The next `days` dates (Philippine time) with a free block where a session of this
+// length still fits: { value: '2026-12-01', label: 'Tue, Dec 1 · Afternoon' }.
+export function freeDates(slots, minutes, days = 28, now = Date.now()) {
+  const today = Date.parse(`${new Date(now + 8 * 3600000).toISOString().slice(0, 10)}T00:00:00Z`);
+  const dates = [];
+  for (let i = 0; i < days; i += 1) {
+    const day = new Date(today + i * 86400000);
+    const date = day.toISOString().slice(0, 10);
+    const blocks = [...new Set(freeStartTimes(slots, date, minutes, now).map((start) => start.block.label))];
+    if (blocks.length) {
+      dates.push({ value: date, label: `${day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} · ${blocks.join(', ')}` });
+    }
+  }
+  return dates;
 }

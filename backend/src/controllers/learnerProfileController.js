@@ -1,5 +1,5 @@
 const { pool } = require('../config/db');
-const { circumstancesFromRow } = require('../lib/elevateCircumstances');
+const { preferredSetupFromRow } = require('../lib/elevatePreferredSetup');
 
 function ageOf(birthdate, storedAge) {
   if (!birthdate) return storedAge ?? null;
@@ -59,7 +59,7 @@ async function getLearnerForSpecialist(req, res) {
   );
 
   const accepted = withYou.some((row) => row.assignment_status === 'assigned');
-  const circumstances = circumstancesFromRow(user);
+  const setup = preferredSetupFromRow(user);
   res.json({
     success: true,
     data: {
@@ -82,10 +82,10 @@ async function getLearnerForSpecialist(req, res) {
         goalLabel: user.goal_label,
         usedComputer: user.used_computer === null || user.used_computer === undefined ? null : Boolean(user.used_computer),
         skillCheckAt: user.skill_check_at,
-        learningModes: circumstances.learningModes,
-        availability: circumstances.availability,
-        deviceAccess: circumstances.deviceAccess,
-        internetAccess: circumstances.internetAccess,
+        learningModes: setup.learningModes,
+        availability: setup.availability,
+        deviceAccess: setup.deviceAccess,
+        internetAccess: setup.internetAccess,
       },
       skills: skills.map((row) => ({ moduleId: row.module_id, title: row.title, phase: row.phase, band: row.band, kind: row.test_kind })),
       withYou: withYou.map((row) => ({

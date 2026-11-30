@@ -1,11 +1,11 @@
 const { pool } = require('../config/db');
 const {
-  circumstancesFromRow,
+  preferredSetupFromRow,
   isComplete,
-  validateCircumstances,
+  validatePreferredSetup,
   cleanBarangay,
   MAX_BARANGAY_LENGTH,
-} = require('../lib/elevateCircumstances');
+} = require('../lib/elevatePreferredSetup');
 const {
   recomputeElevateAssignments,
   recomputeAssignmentsForSpecialist,
@@ -27,7 +27,7 @@ function ageFrom(birthdate) {
 }
 
 // The Profile is demographic data only. Barangay and city are shown here too,
-// but they're also stored with the learning circumstances because matching
+// but they're also stored with the preferred setup because matching
 // reads them there.
 async function getMyProfile(req, res) {
   const [rows] = await pool.query(
@@ -249,23 +249,23 @@ async function findLearningUserType(userId) {
   return ['beneficiary', 'specialist'].includes(account.user_type) ? account.user_type : null;
 }
 
-async function getMyCircumstances(req, res) {
+async function getMyPreferredSetup(req, res) {
   const userType = await findLearningUserType(req.user.id);
   if (!userType) {
     return res.status(403).json({ success: false, message: 'Only beneficiaries and specialists have a preferred setup' });
   }
   const [rows] = await pool.query('SELECT * FROM user_learning_circumstances WHERE user_id = ?', [req.user.id]);
-  const circumstances = circumstancesFromRow(rows[0]);
-  res.json({ success: true, data: { ...circumstances, complete: isComplete(circumstances, userType) } });
+  const setup = preferredSetupFromRow(rows[0]);
+  res.json({ success: true, data: { ...setup, complete: isComplete(setup, userType) } });
 }
 
-async function updateMyCircumstances(req, res) {
+async function updateMyPreferredSetup(req, res) {
   const userType = await findLearningUserType(req.user.id);
   if (!userType) {
     return res.status(403).json({ success: false, message: 'Only beneficiaries and specialists have a preferred setup' });
   }
   const [[me]] = await pool.query('SELECT country FROM users WHERE id = ?', [req.user.id]);
-  const { value, error } = validateCircumstances(req.body, userType, { country: me?.country });
+  const { value, error } = validatePreferredSetup(req.body, userType, { country: me?.country });
   if (error) return res.status(400).json({ success: false, message: error });
   const [saved] = await pool.query('SELECT barangay, city FROM user_learning_circumstances WHERE user_id = ?', [req.user.id]);
   if (value.barangay === undefined) {
@@ -315,6 +315,6 @@ module.exports = {
   getMyProfile,
   updateMyProfile,
   getPublicProfile,
-  getMyCircumstances,
-  updateMyCircumstances,
+  getMyPreferredSetup,
+  updateMyPreferredSetup,
 };

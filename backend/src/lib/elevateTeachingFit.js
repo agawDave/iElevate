@@ -1,7 +1,7 @@
 // Skill-match gates from a specialist's teaching details (skill-check Part D).
-// Like learning circumstances, details a specialist hasn't filled in yet
+// Like the preferred setup, details a specialist hasn't filled in yet
 // neither block nor add to a match.
-const { describeWaiting } = require('./elevateCircumstances');
+const { describeWaiting } = require('./elevatePreferredSetup');
 
 const PROFICIENCY_LEVELS = ['beginner', 'intermediate', 'advanced', 'expert'];
 const QUALIFIED_PROFICIENCY = ['advanced', 'expert'];

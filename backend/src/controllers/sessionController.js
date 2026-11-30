@@ -3,7 +3,7 @@ const { sessionActions, readSessionInput, announceSessionChange, announceToUsers
 const { logActivity } = require('../lib/activityLog');
 const { offeredSql } = require('../lib/programPhases');
 const { livesAbroad, localSql } = require('../lib/places');
-const { circumstancesFromRow, describeSlots, fitsFreeTime } = require('../lib/elevateCircumstances');
+const { preferredSetupFromRow, describeSlots, fitsFreeTime } = require('../lib/elevatePreferredSetup');
 
 // Face-to-face sessions are for beneficiaries in the Philippines.
 const ABROAD_MESSAGE = 'You live outside the Philippines, so you learn online only. Face-to-face sessions are for beneficiaries in the Philippines.';
@@ -56,7 +56,7 @@ async function freeTimesOf(specialistId) {
      LEFT JOIN user_learning_circumstances c ON c.user_id = u.id WHERE u.id = ?`,
     [specialistId]
   );
-  return { name: row?.full_name || 'The specialist', slots: circumstancesFromRow(row).availability };
+  return { name: row?.full_name || 'The specialist', slots: preferredSetupFromRow(row).availability };
 }
 
 // Face-to-face sessions are held in the specialist's free times. Returns the refusal, or null.

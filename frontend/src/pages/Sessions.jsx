@@ -5,8 +5,8 @@ import PageHeader, { HeaderStat, headerButtonClass, headerPrimaryClass } from '.
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
-import { DURATIONS, SESSION_STATUS, formatSessionRange, isLink, toLocalInputValue } from '../lib/sessions';
-import { describeFreeTimes, freeStartTimes } from '../lib/circumstances';
+import { SESSION_STATUS, durationLabel, formatSessionRange, isLink } from '../lib/sessions';
+import { describeFreeTimes, freeDates, freeEndTimes, freeStartTimes } from '../lib/preferredSetup';
 import { SkeletonBlock, SkeletonLines } from '../components/ui/Skeleton';
 import EmptyState from '../components/ui/EmptyState';
 
@@ -227,20 +227,27 @@ function FreeTimesNote({ who, slots }) {
   );
 }
 
-// A date, then a start time inside the free times that day.
-function FreeTimeFields({ slots, date, time, minutes, onDate, onTime }) {
-  const starts = freeStartTimes(slots || [], date, minutes);
+// A free day from My Teaching Plan (the next 4 weeks), a start time inside the free
+// times that day, and an end time in the same free block. Length shows the hours.
+function FreeTimeFields({ slots, date, time, end, onDate, onTime, onEnd }) {
+  const days = freeDates(slots || [], 30);
+  const starts = days.some((day) => day.value === date) ? freeStartTimes(slots, date, 30) : [];
   const blocks = [...new Set(starts.map((start) => start.block))];
+  const ends = freeEndTimes(slots || [], date, time);
+  const range = freeRange(slots, date, time, end);
   return (
     <>
       <label className="text-sm text-slate-600">
-        Date
-        <input required type="date" min={toLocalInputValue(new Date()).slice(0, 10)} value={date} onChange={(event) => onDate(event.target.value)} className={inputClass} />
+        Free day
+        <select required value={starts.length ? date : ''} onChange={(event) => onDate(event.target.value)} disabled={!days.length} className={inputClass}>
+          <option value="">{!slots ? 'Loading…' : days.length ? 'Choose a free day' : 'No free days set'}</option>
+          {days.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}
+        </select>
       </label>
       <label className="text-sm text-slate-600">
         Start time
         <select required value={starts.some((start) => start.value === time) ? time : ''} onChange={(event) => onTime(event.target.value)} disabled={!starts.length} className={inputClass}>
-          <option value="">{!date ? 'Choose a date first' : starts.length ? 'Choose a time' : 'No free time this day'}</option>
+          <option value="">{starts.length ? 'Choose a time' : 'Choose a day first'}</option>
           {blocks.map((block) => (
             <optgroup key={block.value} label={`${block.label} (${block.hint})`}>
               {starts.filter((start) => start.block === block).map((start) => <option key={start.value} value={start.value}>{start.label}</option>)}
@@ -248,13 +255,27 @@ function FreeTimeFields({ slots, date, time, minutes, onDate, onTime }) {
           ))}
         </select>
       </label>
+      <label className="text-sm text-slate-600">
+        End time
+        <select required value={range ? end : ''} onChange={(event) => onEnd(event.target.value)} disabled={!ends.length} className={inputClass}>
+          <option value="">{ends.length ? 'Choose a time' : 'Choose a start first'}</option>
+          {ends.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+      <div className="text-sm text-slate-600">
+        Length
+        <p aria-live="polite" className={`${inputClass} min-w-24 border-stone-200 bg-stone-50 text-slate-800`}>
+          {range ? durationLabel((range.endsAt - range.startsAt) / 60000) : '—'}
+        </p>
+      </div>
     </>
   );
 }
 
-// The chosen start as a Date, or null when it isn't inside the free times.
-function freeStart(slots, date, time, minutes) {
-  return freeStartTimes(slots || [], date, minutes).some((start) => start.value === time) ? new Date(`${date}T${time}:00+08:00`) : null;
+// The chosen start and end as Dates, or null when they aren't inside one free block.
+function freeRange(slots, date, time, end) {
+  if (!freeEndTimes(slots || [], date, time).some((option) => option.value === end)) return null;
+  return { startsAt: new Date(`${date}T${time}:00+08:00`), endsAt: new Date(`${date}T${end}:00+08:00`) };
 }
 
 // "Book a session" from a module chat: /sessions?moduleId=..[&learner=..]
@@ -264,7 +285,7 @@ function BookingForm({ moduleId, learnerId, onBooked, onCancel }) {
   const [free, setFree] = useState(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [minutes, setMinutes] = useState(60);
+  const [end, setEnd] = useState('');
   const [place, setPlace] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -290,9 +311,9 @@ function BookingForm({ moduleId, learnerId, onBooked, onCancel }) {
 
   async function submit(event) {
     event.preventDefault();
-    const startsAt = freeStart(free?.slots, date, time, minutes);
-    if (!startsAt) {
-      setError('Choose a date and a start time inside the free times.');
+    const range = freeRange(free?.slots, date, time, end);
+    if (!range) {
+      setError('Choose a free day, a start time and an end time.');
       return;
     }
     if (!place.trim()) {
@@ -303,8 +324,8 @@ function BookingForm({ moduleId, learnerId, onBooked, onCancel }) {
     setError('');
     try {
       const response = await axiosClient.post(`/sessions/modules/${moduleId}`, {
-        startsAt: startsAt.toISOString(),
-        endsAt: new Date(startsAt.getTime() + minutes * 60000).toISOString(),
+        startsAt: range.startsAt.toISOString(),
+        endsAt: range.endsAt.toISOString(),
         meetingLink: place.trim(),
         beneficiaryId: learnerId || undefined,
       });
@@ -322,13 +343,7 @@ function BookingForm({ moduleId, learnerId, onBooked, onCancel }) {
       <p className="mb-2 mt-1 text-sm text-slate-500">You meet in person. They get a notice and accept it on their Sessions page.</p>
       {!free?.failed && <FreeTimesNote who={who} slots={free?.slots} />}
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <FreeTimeFields slots={free?.slots} date={date} time={time} minutes={minutes} onDate={setDate} onTime={setTime} />
-        <label className="text-sm text-slate-600">
-          Length
-          <select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} className={inputClass}>
-            {DURATIONS.map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}
-          </select>
-        </label>
+        <FreeTimeFields slots={free?.slots} date={date} time={time} end={end} onDate={setDate} onTime={setTime} onEnd={setEnd} />
         <label className="min-w-64 flex-1 text-sm text-slate-600">
           Where you will meet
           <input required value={place} maxLength={255} onChange={(event) => setPlace(event.target.value)} placeholder="Barangay hall, school, or another place" className={`${inputClass} w-full`} />
@@ -350,31 +365,31 @@ function OpenSessionForm({ topics, initialModuleId, onPosted, onCancel }) {
   const [slots, setSlots] = useState(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [minutes, setMinutes] = useState(120);
+  const [end, setEnd] = useState('');
   const [place, setPlace] = useState('');
   const [seats, setSeats] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    axiosClient.get('/users/me/circumstances')
+    axiosClient.get('/users/me/preferred-setup')
       .then((response) => setSlots(response.data.data?.availability || []))
       .catch(() => setSlots([]));
   }, []);
 
   async function submit(event) {
     event.preventDefault();
-    const startsAt = freeStart(slots, date, time, minutes);
+    const range = freeRange(slots, date, time, end);
     if (!moduleId) return setError('Choose the topic.');
-    if (!startsAt) return setError('Choose a date and a start time inside your free times.');
+    if (!range) return setError('Choose a free day, a start time and an end time.');
     if (!place.trim()) return setError('Add the place where you will meet.');
     setSaving(true);
     setError('');
     try {
       const response = await axiosClient.post('/sessions/open', {
         moduleId: Number(moduleId),
-        startsAt: startsAt.toISOString(),
-        endsAt: new Date(startsAt.getTime() + minutes * 60000).toISOString(),
+        startsAt: range.startsAt.toISOString(),
+        endsAt: range.endsAt.toISOString(),
         meetingLink: place.trim(),
         seats: seats === '' ? null : Number(seats),
       });
@@ -402,13 +417,7 @@ function OpenSessionForm({ topics, initialModuleId, onPosted, onCancel }) {
               {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.title}</option>)}
             </select>
           </label>
-          <FreeTimeFields slots={slots} date={date} time={time} minutes={minutes} onDate={setDate} onTime={setTime} />
-          <label className="text-sm text-slate-600">
-            Length
-            <select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} className={inputClass}>
-              {[...DURATIONS, { minutes: 180, label: '3 hours' }, { minutes: 240, label: '4 hours' }].map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}
-            </select>
-          </label>
+          <FreeTimeFields slots={slots} date={date} time={time} end={end} onDate={setDate} onTime={setTime} onEnd={setEnd} />
           <label className="min-w-56 flex-1 text-sm text-slate-600">
             Where you will meet
             <input required value={place} maxLength={255} onChange={(event) => setPlace(event.target.value)} placeholder="Barangay hall, school, or another place" className={`${inputClass} w-full`} />

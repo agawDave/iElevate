@@ -7,8 +7,8 @@ const {
 	getMyProfile,
 	updateMyProfile,
 	getPublicProfile,
-	getMyCircumstances,
-	updateMyCircumstances,
+	getMyPreferredSetup,
+	updateMyPreferredSetup,
 } = require('../controllers/userController');
 
 const router = express.Router();
@@ -27,8 +27,8 @@ const upload = multer({
 
 router.get('/me', requireAuth, getMyProfile);
 router.patch('/me', requireAuth, upload.single('avatar'), updateMyProfile);
-router.get('/me/circumstances', requireAuth, getMyCircumstances);
-router.put('/me/circumstances', requireAuth, updateMyCircumstances);
+router.get('/me/preferred-setup', requireAuth, getMyPreferredSetup);
+router.put('/me/preferred-setup', requireAuth, updateMyPreferredSetup);
 router.get('/:id', getPublicProfile);
 
 module.exports = router;

@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
-// Beneficiaries finish ELEVATE profiling (skill check + circumstances) before
+// Beneficiaries finish ELEVATE profiling (skill check + preferred setup) before
 // using the rest of the app, because matching depends on both. Beneficiaries
 // who picked topics by hand before the skill check existed count as done.
 export default function BeneficiaryLearningGoalGate() {
@@ -25,17 +25,17 @@ export default function BeneficiaryLearningGoalGate() {
     setError('');
     Promise.all([
       axiosClient.get('/skills/me'),
-      axiosClient.get('/users/me/circumstances'),
+      axiosClient.get('/users/me/preferred-setup'),
       axiosClient.get('/elevate/skill-check/me').catch(() => ({ data: { data: { completed: false } } })),
     ])
-      .then(([skillsResponse, circumstancesResponse, skillCheckResponse]) => {
+      .then(([skillsResponse, setupResponse, skillCheckResponse]) => {
         if (!active) return;
         // A learner who is already strong in every topic has a finished skill
         // check but no topics to learn.
         const hasLearningGoals = skillsResponse.data.data.some((skill) => skill.relation_type === 'wants_to_learn')
           || Boolean(skillCheckResponse.data.data?.completed);
-        const hasCircumstances = Boolean(circumstancesResponse.data.data?.complete);
-        setStatus(hasLearningGoals && hasCircumstances ? 'ready' : 'required');
+        const hasSetup = Boolean(setupResponse.data.data?.complete);
+        setStatus(hasLearningGoals && hasSetup ? 'ready' : 'required');
       })
       .catch((requestError) => {
         if (!active) return;

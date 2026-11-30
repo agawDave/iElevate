@@ -8,12 +8,11 @@ export const SESSION_STATUS = {
   no_show: { label: 'Missed', style: 'bg-red-50 text-red-700 border-red-200' },
 };
 
-export const DURATIONS = [
-  { minutes: 30, label: '30 minutes' },
-  { minutes: 60, label: '1 hour' },
-  { minutes: 90, label: '1½ hours' },
-  { minutes: 120, label: '2 hours' },
-];
+// "30 minutes", "1 hour", "1½ hours", "2 hours" (lengths come in 30-minute steps).
+export function durationLabel(minutes) {
+  if (minutes < 60) return `${minutes} minutes`;
+  return `${Math.floor(minutes / 60)}${minutes % 60 ? '½' : ''} hour${minutes > 60 ? 's' : ''}`;
+}
 
 export function formatDay(date) {
   return new Date(date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
