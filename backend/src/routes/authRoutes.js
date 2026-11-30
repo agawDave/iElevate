@@ -1,5 +1,6 @@
 const express = require('express');
 const { body } = require('express-validator');
+const rateLimit = require('express-rate-limit');
 const { register, login, refresh } = require('../controllers/authController');
 const validate = require('../middleware/validate');
 
@@ -16,10 +17,24 @@ router.post(
   register
 );
 
+// Failed sign-ins per computer, so passwords (above all the admin's) can't be guessed by trying many.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  message: { success: false, message: 'Too many failed sign-ins. Please wait 15 minutes and try again.' },
+});
+
 router.post(
   '/login',
+  loginLimiter,
   [
-    body('email').isEmail().withMessage('Valid email is required'),
+    // An email address, or the built-in admin username (ADMIN_USERNAME)
+    body('email')
+      .trim()
+      .if((value) => !process.env.ADMIN_USERNAME || value !== process.env.ADMIN_USERNAME)
+      .isEmail()
+      .withMessage('Valid email is required'),
     body('password').notEmpty().withMessage('Password is required'),
   ],
   validate,

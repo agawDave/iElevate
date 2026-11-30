@@ -2,12 +2,12 @@ const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
+const { storageDirectory } = require('../config/storage');
 
 // Files for file tasks: the worksheet a specialist uploads, and the file or
 // photo a learner sends back. Stored outside /uploads so they are never public;
 // they are streamed through short-lived links (activityFileController).
-const activityFileDirectory = path.join(__dirname, '../../activity-files');
-fs.mkdirSync(activityFileDirectory, { recursive: true });
+const activityFileDirectory = storageDirectory('activity-files');
 
 const MAX_ACTIVITY_FILE_MB = 20;
 const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]); // .doc / .xls / .ppt

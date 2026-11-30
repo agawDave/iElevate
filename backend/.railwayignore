@@ -1,0 +1,11 @@
+# Kept off Railway: installed fresh there, local-only settings, and people's files
+node_modules/
+.env
+.env.local
+*.log
+uploads/
+activity-files/
+certificates/
+module-resources/*
+!module-resources/elevate-phase-*.pdf
+database/backup_*.sql

@@ -2,9 +2,9 @@ const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
+const { storageDirectory } = require('../config/storage');
 
-const resourceDirectory = path.join(__dirname, '../../module-resources');
-fs.mkdirSync(resourceDirectory, { recursive: true });
+const resourceDirectory = storageDirectory('module-resources');
 
 const MAX_FILE_SIZE_MB = 100;
 const MAX_FILES_PER_UPLOAD = 5;

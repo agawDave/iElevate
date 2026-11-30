@@ -2,7 +2,6 @@ require('dotenv').config();
 require('express-async-errors'); // lets async route handlers throw and reach errorHandler
 
 const express = require('express');
-const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -28,14 +27,18 @@ const learnerDashboardRoutes = require('./routes/learnerDashboardRoutes');
 const specialistModuleRoutes = require('./routes/specialistModuleRoutes');
 const publicRoutes = require('./routes/publicRoutes');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
+const { storageDirectory } = require('./config/storage');
 
 const app = express();
+// Behind the host's proxy (Railway): use the visitor's real IP for rate limiting
+// and https for links the API builds (e.g. avatar URLs).
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/uploads', express.static(storageDirectory('uploads')));
 
 const apiLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,

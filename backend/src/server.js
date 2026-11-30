@@ -2,6 +2,7 @@ const http = require('http');
 const app = require('./app');
 const { initSockets } = require('./sockets');
 const { testConnection } = require('./config/db');
+const { ensureAdminAccount } = require('./lib/adminAccount');
 
 const PORT = process.env.PORT || 5000;
 
@@ -16,6 +17,12 @@ async function start() {
   } catch (err) {
     console.error('Failed to connect to MySQL:', err.message);
     process.exit(1);
+  }
+
+  try {
+    await ensureAdminAccount();
+  } catch (err) {
+    console.error('Could not set up the admin account:', err.message);
   }
 
   httpServer.listen(PORT, () => {

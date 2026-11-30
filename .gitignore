@@ -20,3 +20,6 @@ Thumbs.db
 .claude/
 # Office lock files (made while a Word/PowerPoint/Excel file is open)
 ~$*
+
+# Database dumps contain real user data (names, emails, password hashes)
+backend/database/backup_*.sql

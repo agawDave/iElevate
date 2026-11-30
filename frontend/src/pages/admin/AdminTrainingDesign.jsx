@@ -260,7 +260,7 @@ function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="phase-dialog-title">
       <button type="button" tabIndex={-1} aria-label="Close" onClick={onClose} className="fade-enter absolute inset-0 cursor-default bg-slate-900/40" />
-      <form onSubmit={save} className="pop-enter relative w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <form onSubmit={save} className="pop-enter relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div>
           <h2 id="phase-dialog-title" className="text-lg font-bold text-slate-900">{phase ? `Edit Phase ${number}` : `Add Phase ${number}`}</h2>
           {!phase && <p className="text-sm text-slate-500">A new phase of ELEVATE. Add its modules next, and specialists can pick them and make their own module for each.</p>}

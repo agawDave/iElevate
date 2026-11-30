@@ -81,9 +81,9 @@ export default function TopicPicker({ onSaved }) {
       ) : topics.length > 0 && (
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-slate-700">
               Phase
-              <select value={phase ?? ''} onChange={(event) => setPhase(Number(event.target.value))} className="rounded-lg border border-stone-300 px-2 py-1.5 text-sm">
+              <select value={phase ?? ''} onChange={(event) => setPhase(Number(event.target.value))} className="min-w-0 flex-1 rounded-lg border border-stone-300 px-2 py-1.5 text-sm">
                 {phaseList.map((item) => (
                   <option key={item.number} value={item.number}>
                     {`Phase ${item.number} · ${item.name}${selectedIn(item.number) ? ` (${selectedIn(item.number)} selected)` : ''}`}

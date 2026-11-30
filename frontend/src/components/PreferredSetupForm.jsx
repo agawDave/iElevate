@@ -51,7 +51,7 @@ function ChoiceList({ name, options, value, onChange }) {
 function GroupHeading({ title, hint, controls }) {
   return (
     <div className="mb-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2">
         <legend className="text-sm font-semibold text-slate-800">{title}</legend>
         {controls}
       </div>
@@ -207,10 +207,10 @@ export default function PreferredSetupForm({ userType, onSaved, submitLabel, ask
           )}
         />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-center text-xs">
+          <table className="w-full min-w-[19rem] text-center text-xs">
             <thead>
               <tr>
-                <th className="w-28 py-1.5 text-left font-medium text-slate-500" scope="col"><span className="sr-only">Time</span></th>
+                <th className="w-[4.5rem] py-1.5 text-left font-medium text-slate-500 sm:w-28" scope="col"><span className="sr-only">Time</span></th>
                 {DAYS.map((day) => <th key={day.value} scope="col" className="py-1.5 font-medium text-slate-600">{day.label}</th>)}
               </tr>
             </thead>

@@ -1,8 +1,8 @@
 const express = require('express');
-const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
 const { requireAuth } = require('../middleware/authMiddleware');
+const { storageDirectory } = require('../config/storage');
 const {
 	getMyProfile,
 	updateMyProfile,
@@ -12,8 +12,7 @@ const {
 } = require('../controllers/userController');
 
 const router = express.Router();
-const uploadDirectory = path.join(__dirname, '../../uploads');
-fs.mkdirSync(uploadDirectory, { recursive: true });
+const uploadDirectory = storageDirectory('uploads');
 const upload = multer({
 	storage: multer.diskStorage({
 		destination: uploadDirectory,

@@ -18,6 +18,20 @@
     @apply bg-accent-100 text-slate-900;
   }
 
+  /* A dropdown sizes itself to its longest option; on a phone that can run off the screen. */
+  select {
+    max-width: 100%;
+  }
+
+  /* iPhones zoom the page when a field with text under 16px is tapped; keep fields at 16px on phones. */
+  @media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
   /* Native checkboxes, radios, sliders and progress bars in Navy 700. */
   input[type='checkbox'],
   input[type='radio'],

@@ -13,6 +13,14 @@ const pool = mysql.createPool({
   dateStrings: true,
 });
 
+// The app stores and shows times as Philippine time (times leave the API without a zone).
+// A host whose database runs on UTC (Railway) sets DB_TIMEZONE=+08:00 so NOW() matches.
+if (process.env.DB_TIMEZONE) {
+  pool.pool.on('connection', (connection) => {
+    connection.query('SET time_zone = ?', [process.env.DB_TIMEZONE]);
+  });
+}
+
 async function testConnection() {
   const conn = await pool.getConnection();
   await conn.ping();

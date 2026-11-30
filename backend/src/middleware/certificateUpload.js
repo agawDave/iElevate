@@ -2,12 +2,12 @@ const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
+const { storageDirectory } = require('../config/storage');
 
 // Certificates a specialist designed themself (in Canva, Word, etc.) and saved
 // as a PDF or an image. Stored outside /uploads so they are never public: the
 // certificate routes stream them only to the learner, the issuer and admins.
-const certificateDirectory = path.join(__dirname, '../../certificates');
-fs.mkdirSync(certificateDirectory, { recursive: true });
+const certificateDirectory = storageDirectory('certificates');
 
 const MAX_CERTIFICATE_MB = 10;
 const CERTIFICATE_TYPES = {

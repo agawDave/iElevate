@@ -61,8 +61,8 @@ function LoginForm() {
         <Field
           id="login-email"
           label="Email address"
-          type="email"
-          autoComplete="email"
+          type="text"
+          autoComplete="username"
           placeholder="you@example.com"
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
