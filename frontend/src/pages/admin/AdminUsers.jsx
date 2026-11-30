@@ -85,7 +85,7 @@ export default function AdminUsers() {
               { value: '', label: 'All', count: counts.everyone },
               { value: 'beneficiary', label: 'Beneficiaries', count: counts.beneficiary },
               { value: 'specialist', label: 'Specialists', count: counts.specialist },
-              { value: 'admin', label: 'Admins', count: counts.admin },
+              { value: 'admin', label: 'Admin', count: counts.admin },
             ]}
           />
         )}
