@@ -205,12 +205,74 @@ function Breakdown({ title, counts, order, labels }) {
   );
 }
 
+// Every beneficiary (rows) against every module (columns), with “Completed”
+// where they hold the module's certificate. The name column stays put while
+// the modules scroll sideways.
+function CompletionTable({ table }) {
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLowerCase();
+  const rows = words ? table.beneficiaries.filter((row) => row.name.toLowerCase().includes(words)) : table.beneficiaries;
+  if (!table.modules.length) return <p className="py-6 text-center text-sm text-slate-500">No modules match the filters.</p>;
+  return (
+    <div>
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Find a beneficiary…"
+        aria-label="Find a beneficiary"
+        className="mb-3 w-full max-w-xs rounded-lg border border-stone-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 print:hidden"
+      />
+      <div className="max-h-[70vh] overflow-auto rounded-xl border border-stone-200 print:max-h-none print:overflow-visible">
+        <table className="min-w-full border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              <th scope="col" className="sticky left-0 top-0 z-20 min-w-[12rem] border-b border-r border-stone-200 bg-stone-50 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Beneficiary</th>
+              {table.modules.map((module) => (
+                <th key={module.id} scope="col" title={module.phase} className="sticky top-0 z-10 min-w-[8rem] max-w-[11rem] border-b border-stone-200 bg-stone-50 px-3 py-2 text-left align-bottom text-xs font-semibold text-slate-700">
+                  {module.title}
+                </th>
+              ))}
+              <th scope="col" className="sticky top-0 z-10 border-b border-l border-stone-200 bg-stone-50 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const done = table.modules.filter((module) => row.completed[module.id]).length;
+              return (
+                <tr key={row.id} className="group">
+                  <th scope="row" className="sticky left-0 z-10 border-b border-r border-stone-100 bg-white px-3 py-2 text-left font-medium text-slate-900 group-hover:bg-stone-50">{row.name}</th>
+                  {table.modules.map((module) => {
+                    const issued = row.completed[module.id];
+                    return (
+                      <td key={module.id} className="border-b border-stone-100 px-3 py-2 group-hover:bg-stone-50">
+                        {issued
+                          ? <span title={`Certificate issued ${shortDate(issued)}`} className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">Completed</span>
+                          : <span className="sr-only">Not completed</span>}
+                      </td>
+                    );
+                  })}
+                  <td className="border-b border-l border-stone-100 px-3 py-2 text-right tabular-nums text-slate-700 group-hover:bg-stone-50">{done} / {table.modules.length}</td>
+                </tr>
+              );
+            })}
+            {!rows.length && (
+              <tr><td colSpan={table.modules.length + 2} className="px-3 py-6 text-center text-slate-500">{words ? `No beneficiary matches “${query}”.` : 'No beneficiaries yet.'}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // The report's tabs; each opens with its own key numbers. Printing prints all of them.
 const TABS = [
   { value: '', label: 'Participation' },
   { value: 'progress', label: 'Progress' },
   { value: 'tests', label: 'Pre/Post tests' },
   { value: 'completed', label: 'Completed' },
+  { value: 'completion', label: 'Completion table' },
 ];
 
 // Tracking and reporting: participation, progress, topic tests and completed
@@ -266,6 +328,7 @@ export default function AdminReports() {
     progress: report.progress.learners.length,
     tests: tests.preTaken + tests.postTaken,
     completed: summary.certificates,
+    completion: report.completionTable.beneficiaries.length,
   } : {};
 
   return (
@@ -594,6 +657,22 @@ export default function AdminReports() {
               ]}
             />
             <p className="mt-3 text-xs text-slate-500">“Avg days” is the average time from the specialist accepting the beneficiary to issuing the certificate. An online session is one module opened, pre-test, activity answer or post-test; face-to-face sessions are booked one-on-one or posted by a specialist for anyone who needs the topic.</p>
+          </Section>
+
+          <Section
+            hidden={tab !== 'completion'}
+            title="Completion table"
+            subtitle="Every beneficiary and the modules they’ve completed (received the certificate), as of today. The period doesn’t change it; the phase and topic filters choose the modules."
+            actions={(
+              <CsvButton onClick={() => downloadCsv(`ielevate-completion-table-${iso(new Date())}.csv`, report.completionTable.beneficiaries, [
+                { label: 'Beneficiary', value: (row) => row.name },
+                ...report.completionTable.modules.map((module) => ({ label: module.title, value: (row) => (row.completed[module.id] ? 'Completed' : '') })),
+                { label: 'Total completed', value: (row) => report.completionTable.modules.filter((module) => row.completed[module.id]).length },
+              ])}
+              />
+            )}
+          >
+            <CompletionTable table={report.completionTable} />
           </Section>
         </div>
       )}

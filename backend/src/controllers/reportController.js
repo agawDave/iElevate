@@ -689,6 +689,25 @@ async function getReport(req, res) {
     .map(({ days, ...row }) => ({ ...row, averageDays: average(days) }))
     .sort((a, b) => b.certificates - a.certificates || b.sessions - a.sessions || a.name.localeCompare(b.name));
 
+  // ---- completion table: every beneficiary against every module (the phase and
+  // topic filters pick the modules). All time, not the period: who has finished what.
+  const [rosterRows, allCertificates] = await Promise.all([
+    q(`SELECT b.id, b.full_name FROM users b WHERE ${LEARNERS} AND b.status <> 'deleted' ORDER BY b.full_name, b.id`, []),
+    q(`SELECT mc.user_id, mc.module_id, mc.issued_at FROM module_certificates mc
+       JOIN learning_modules lm ON lm.id = mc.module_id AND ${T.sql}
+       JOIN users b ON b.id = mc.user_id AND ${LEARNERS}`, [...T.params]),
+  ]);
+  const completedOf = new Map();
+  allCertificates.forEach((row) => {
+    const id = Number(row.user_id);
+    if (!completedOf.has(id)) completedOf.set(id, {});
+    completedOf.get(id)[row.module_id] = row.issued_at;
+  });
+  const completionTable = {
+    modules: topics.map((topic) => ({ id: topic.id, title: topic.title, phase: topic.phase })),
+    beneficiaries: rosterRows.map((row) => ({ id: row.id, name: row.full_name, completed: completedOf.get(Number(row.id)) || {} })),
+  };
+
   // ---- filter choices
   const phaseRows = await q(`SELECT lm.id, lm.title, lm.phase FROM learning_modules lm
      WHERE lm.is_elevate_program = 1 AND lm.approval_status = 'approved' AND ${offeredOrInUseSql('lm')} ORDER BY lm.sort_order, lm.id`, []);
@@ -745,6 +764,7 @@ async function getReport(req, res) {
         bySpecialist: completedBySpecialist,
         certificates,
       },
+      completionTable,
     },
   });
 }
