@@ -214,14 +214,14 @@ CREATE TABLE `learning_modules` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- learning_sessions: Online sessions: one each time a beneficiary takes a topic's pre-test or post-test or answers an activity.
+-- learning_sessions: Online sessions: one each time a beneficiary opens a topic's module, takes its pre-test or post-test or answers an activity.
 -- ----------------------------------------------------------------------------
 CREATE TABLE `learning_sessions` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `module_id` int(10) unsigned NOT NULL,
   `beneficiary_id` bigint(20) unsigned NOT NULL,
   `specialist_id` bigint(20) unsigned NOT NULL,
-  `kind` enum('pre_test','activity','post_test') NOT NULL,
+  `kind` enum('pre_test','activity','post_test','module_opened') NOT NULL,
   `held_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_learning_session_module` (`module_id`),

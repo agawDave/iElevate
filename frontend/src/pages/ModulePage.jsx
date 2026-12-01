@@ -329,6 +329,15 @@ export default function ModulePage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Each time a beneficiary opens the module counts as an online session (once
+  // per visit, even when React runs this effect twice in development).
+  const countedVisit = useRef(null);
+  useEffect(() => {
+    if (user?.userType === 'specialist' || countedVisit.current === moduleId) return;
+    countedVisit.current = moduleId;
+    axiosClient.post(`/elevate/activities/module/${moduleId}/opened`).catch(() => {});
+  }, [moduleId, user?.userType]);
+
   // After a test: fresh data, staying on this step. The materials too, since
   // they open once the pre-test is taken.
   async function refresh() {

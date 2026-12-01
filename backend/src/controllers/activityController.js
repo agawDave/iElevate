@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { removeActivityFile } = require('../middleware/activityFileUpload');
+const { recordModuleOpened } = require('../lib/learningSessions');
 const { loadTestState, loadFaceToFace, attemptDto, attemptReview, KIND_COUNTS_SQL, kindCounts } = require('../lib/moduleTests');
 
 // A learner's module page and progress on their topics, and the specialist's
@@ -207,6 +208,14 @@ async function learnerModule(req, res) {
   });
 }
 
+// The learner opened the module page: each visit counts as an online session.
+async function learnerOpenedModule(req, res) {
+  const assignment = await learnerAssignment(req.user.id, Number(req.params.moduleId));
+  if (!assignment) return res.status(403).json({ success: false, message: 'This module opens once a specialist accepts your application.' });
+  await recordModuleOpened({ moduleId: assignment.id, beneficiaryId: req.user.id, specialistId: assignment.specialist_id });
+  res.json({ success: true });
+}
+
 // Each accepted topic, for the learner's module cards: face-to-face hours, and
 // whether a test is waiting so the card's main button can say so.
 async function learnerProgress(req, res) {
@@ -247,5 +256,6 @@ module.exports = {
   notify,
   specialistSummary,
   learnerModule,
+  learnerOpenedModule,
   learnerProgress,
 };

@@ -192,9 +192,9 @@ function OpenSessionRow({ session, onJoin, joining }) {
   );
 }
 
-const ONLINE_KINDS = { pre_test: 'Pre-test', activity: 'Activity', post_test: 'Post-test' };
+const ONLINE_KINDS = { module_opened: 'Opened the module', pre_test: 'Pre-test', activity: 'Activity', post_test: 'Post-test' };
 
-// One online session: a test taken (or, before, an activity answered), added automatically.
+// One online session: the module opened or a test taken (or, before, an activity answered), added automatically.
 function OnlineSessionRow({ session }) {
   const day = new Date(session.heldAt);
   return (
@@ -537,10 +537,10 @@ export default function Sessions() {
       <PageHeader
         title="Sessions"
         subtitle={isSpecialist
-          ? 'Face-to-face sessions you set for your learners, and the online sessions added each time a learner takes a test in your module.'
+          ? 'Face-to-face sessions you set for your learners, and the online sessions added each time a learner opens your module or takes a test in it.'
           : onlineOnly
-            ? 'You live outside the Philippines, so you learn online. An online session is added each time you take a test.'
-            : 'Face-to-face sessions your specialists set for you, and the online sessions added each time you take a test.'}
+            ? 'You live outside the Philippines, so you learn online. An online session is added each time you open a module or take a test.'
+            : 'Face-to-face sessions your specialists set for you, and the online sessions added each time you open a module or take a test.'}
         actions={(
           <>
             {isSpecialist && <button type="button" onClick={() => setPosting(true)} className={headerPrimaryClass}>+ Set face-to-face session</button>}
@@ -647,7 +647,7 @@ export default function Sessions() {
                   )}
                 </>
               )
-              : <p className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-slate-500">No online sessions yet. One starts the first time {isSpecialist ? 'a learner takes' : 'you take'} a test in a module.</p>}
+              : <p className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-slate-500">No online sessions yet. One starts the first time {isSpecialist ? 'a learner opens' : 'you open'} a module.</p>}
           </section>
 
           {(!onlineOnly || past.length > 0) && <section className="mt-8">

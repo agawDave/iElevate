@@ -93,7 +93,7 @@ export default function LearnerDashboard({ greeting, firstName }) {
                 {data.sessions.length
                   ? <ul className="divide-y divide-stone-100">{data.sessions.map((session) => <SessionRow key={session.id} session={session} person={session.specialist} />)}</ul>
                   : data.summary.onlineOnly
-                    ? <EmptyState icon="calendar" compact title="You learn online" action={{ to: '/sessions', label: 'See your online sessions' }}>You live outside the Philippines, so each test you take counts as an online session.</EmptyState>
+                    ? <EmptyState icon="calendar" compact title="You learn online" action={{ to: '/sessions', label: 'See your online sessions' }}>You live outside the Philippines, so each time you open a module or take a test counts as an online session.</EmptyState>
                     : data.summary.learning > 0
                     ? <EmptyState icon="calendar" compact title="No sessions yet">Your specialist sets face-to-face sessions. You get a notification when they do.</EmptyState>
                     : <EmptyState icon="calendar" compact title="No sessions yet">Once a specialist accepts you, they can set face-to-face sessions for you.</EmptyState>}

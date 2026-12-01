@@ -384,7 +384,7 @@ async function updateModuleSessionStatus(req, res) {
   res.json({ success: true, message });
 }
 
-// The online sessions (each test taken or activity answered) this person was part of.
+// The online sessions (each module opened, test taken or activity answered) this person was part of.
 async function listMyLearningSessions(req, res) {
   const [rows] = await pool.query(
     `SELECT ls.id, ls.module_id, ls.kind, ls.held_at, ls.specialist_id,

@@ -267,7 +267,7 @@ async function getReport(req, res) {
        JOIN learning_modules lm ON lm.id = f.module_id AND ${T.sql}
        JOIN users b ON b.id = f.beneficiary_id AND ${LEARNERS}
        WHERE ${inRange('f.starts_at')} GROUP BY day`, [...T.params, ...R]),
-    // Online sessions: each topic test taken and activity answered.
+    // Online sessions: each module opened, topic test taken and activity answered.
     q(`SELECT DATE_FORMAT(ls.held_at, '%Y-%m-%d') AS day, COUNT(*) AS n
        FROM learning_sessions ls
        JOIN learning_modules lm ON lm.id = ls.module_id AND ${T.sql}

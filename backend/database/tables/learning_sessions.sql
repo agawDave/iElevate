@@ -1,5 +1,5 @@
 -- Table: learning_sessions
--- Online sessions: one each time a beneficiary takes a topic's pre-test or post-test or answers an activity.
+-- Online sessions: one each time a beneficiary opens a topic's module, takes its pre-test or post-test or answers an activity.
 --
 -- One table of the iELEVATE database (ielevate_db), structure only. To set up
 -- the database, import ..\setup_fresh_database.sql: it has every table in one file.
@@ -9,7 +9,7 @@ CREATE TABLE `learning_sessions` (
   `module_id` int(10) unsigned NOT NULL,
   `beneficiary_id` bigint(20) unsigned NOT NULL,
   `specialist_id` bigint(20) unsigned NOT NULL,
-  `kind` enum('pre_test','activity','post_test') NOT NULL,
+  `kind` enum('pre_test','activity','post_test','module_opened') NOT NULL,
   `held_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_learning_session_module` (`module_id`),

@@ -362,7 +362,12 @@ export default function AdminReports() {
               },
             ]}
             />
-            <WeeklyTrendChart trend={report.participation.trend.rows} series={PARTICIPATION_SERIES} unit={report.participation.trend.unit} />
+            <WeeklyTrendChart
+              trend={report.participation.trend.rows}
+              series={PARTICIPATION_SERIES}
+              unit={report.participation.trend.unit}
+              totals={{ users: summary.loggedIn.beneficiaries + summary.loggedIn.specialists, sessions: summary.onlineSessions + summary.faceToFaceHeld, certificates: summary.certificates }}
+            />
             <p className="mt-2 text-xs text-slate-500">Users are the beneficiaries and specialists who logged in. Logging in and signing up aren&apos;t tied to a topic, so the topic filter doesn&apos;t change them. Person-hours add up each beneficiary who came to a face-to-face session.</p>
             <div className="mt-6">
               <Breakdown title="Reach per barangay" counts={report.participation.demographics.barangay} order={byReach(report.participation.demographics.barangay)} labels={{ not_given: 'No barangay given' }} />
@@ -547,7 +552,12 @@ export default function AdminReports() {
               { label: 'Face-to-face held', value: summary.faceToFaceHeld, note: count(summary.faceToFaceAttendance, 'attendee') },
             ]}
             />
-            <WeeklyTrendChart trend={report.completed.trend.rows} series={COMPLETED_SERIES} unit={report.completed.trend.unit} />
+            <WeeklyTrendChart
+              trend={report.completed.trend.rows}
+              series={COMPLETED_SERIES}
+              unit={report.completed.trend.unit}
+              totals={{ certificates: summary.certificates, sessions: summary.onlineSessions, faceToFace: summary.faceToFaceHeld }}
+            />
             <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">By topic</h3>
             <ReportTable
               rows={report.completed.byTopic.map((row) => ({ ...row, key: row.moduleId }))}
@@ -583,7 +593,7 @@ export default function AdminReports() {
                 { label: 'Days from acceptance', align: 'right', render: (row) => (row.daysToComplete === null ? '—' : row.daysToComplete) },
               ]}
             />
-            <p className="mt-3 text-xs text-slate-500">“Avg days” is the average time from the specialist accepting the beneficiary to issuing the certificate. An online session is one pre-test, activity answer or post-test; face-to-face sessions are booked one-on-one or posted by a specialist for anyone who needs the topic.</p>
+            <p className="mt-3 text-xs text-slate-500">“Avg days” is the average time from the specialist accepting the beneficiary to issuing the certificate. An online session is one module opened, pre-test, activity answer or post-test; face-to-face sessions are booked one-on-one or posted by a specialist for anyone who needs the topic.</p>
           </Section>
         </div>
       )}

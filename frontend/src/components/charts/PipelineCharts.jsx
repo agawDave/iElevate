@@ -234,13 +234,16 @@ export function StackedTopicBars({ rows, series = PIPELINE_SERIES, visible, empt
 
 // Trend over time: one line per series, crosshair + tooltip on hover.
 // unit: 'week' (rows start on Mondays) or 'day'.
-export function WeeklyTrendChart({ trend, series = TREND_SERIES, unit = 'week' }) {
+// totals (optional, by series key): the end labels show these whole-period numbers
+// instead of the last day's or week's.
+export function WeeklyTrendChart({ trend, series = TREND_SERIES, unit = 'week', totals }) {
   const periodTitle = (iso) => (unit === 'day' ? shortWeek(iso) : `Week of ${shortWeek(iso)}`);
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
   const [showTable, setShowTable] = useState(false);
   const height = 220;
-  const endText = (item) => `${trend[trend.length - 1]?.[item.key] || 0} ${item.label.replace('New applications', 'new')}`;
+  const endValue = (item) => (totals ? totals[item.key] ?? 0 : trend[trend.length - 1]?.[item.key] || 0);
+  const endText = (item) => `${endValue(item)} ${item.label.replace('New applications', 'new')}`;
   // Room on the right for the longest end label (12px text, about 6.8px a character).
   const margin = { top: 16, right: Math.max(120, Math.ceil(Math.max(0, ...series.map((item) => endText(item).length)) * 6.8) + 18), bottom: 28, left: 32 };
   const plotWidth = Math.max(40, width - margin.left - margin.right);
@@ -343,7 +346,7 @@ export function WeeklyTrendChart({ trend, series = TREND_SERIES, unit = 'week' }
               ))}
               {endLabels.map((item) => (
                 <text key={item.key} x={x(last) + 10} y={item.y + 4} fontSize="12" fill={INK.secondary}>
-                  <tspan fontWeight="600" fill={INK.primary}>{trend[last][item.key] || 0}</tspan> {item.label.replace('New applications', 'new')}
+                  <tspan fontWeight="600" fill={INK.primary}>{endValue(item)}</tspan> {item.label.replace('New applications', 'new')}
                 </text>
               ))}
             </svg>

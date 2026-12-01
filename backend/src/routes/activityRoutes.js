@@ -1,6 +1,6 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/authMiddleware');
-const { specialistSummary, learnerModule, learnerProgress } = require('../controllers/activityController');
+const { specialistSummary, learnerModule, learnerOpenedModule, learnerProgress } = require('../controllers/activityController');
 const { answerFileLink, streamActivityFile } = require('../controllers/activityFileController');
 
 const router = express.Router();
@@ -14,5 +14,7 @@ router.get('/summary', requireAuth, specialistSummary);
 // Learners: progress on their topics, and the module page.
 router.get('/progress', requireAuth, learnerProgress);
 router.get('/module/:moduleId', requireAuth, learnerModule);
+// Each time the learner opens the module page (an online session).
+router.post('/module/:moduleId/opened', requireAuth, learnerOpenedModule);
 
 module.exports = router;
