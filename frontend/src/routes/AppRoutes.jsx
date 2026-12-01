@@ -17,6 +17,7 @@ import AdminDashboard from '../pages/admin/AdminDashboard';
 import AdminBeneficiaries from '../pages/admin/AdminBeneficiaries';
 import AdminSpecialists from '../pages/admin/AdminSpecialists';
 import AdminModulesPage from '../pages/admin/AdminModulesPage';
+import AdminModuleBuilder from '../pages/admin/AdminModuleBuilder';
 import AdminUsers from '../pages/admin/AdminUsers';
 import AdminReports from '../pages/admin/AdminReports';
 import AdminActivityLog from '../pages/admin/AdminActivityLog';
@@ -58,6 +59,7 @@ export default function AppRoutes() {
         <Route path="/admin/beneficiaries/:id/portfolio" element={<AdminPortfolio />} />
         <Route path="/admin/specialists" element={<AdminSpecialists />} />
         <Route path="/admin/modules" element={<AdminModulesPage />} />
+        <Route path="/admin/modules/:topicId/build" element={<AdminModuleBuilder />} />
         <Route path="/admin/users" element={<AdminUsers />} />
         <Route path="/admin/reports" element={<AdminReports />} />
         <Route path="/admin/activity" element={<AdminActivityLog />} />

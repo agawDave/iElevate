@@ -14,6 +14,8 @@ export function moduleStatusOf(module) {
 
 // The specialist's create / edit page for their module on a topic.
 export const moduleEditorPath = (topicId) => `/teach/${topicId}`;
+// The admin builds a topic's module for one of its specialists (no specialist = pick one).
+export const adminModuleBuilderPath = (topicId, specialistId) => `/admin/modules/${topicId}/build${specialistId ? `?specialist=${specialistId}` : ''}`;
 
 // { pre, post } question counts → "pre-test 5 · post-test 4" (empty ones say so).
 export function testsSummary({ pre = 0, post = 0 } = {}) {

@@ -4,9 +4,18 @@ const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
 });
 
+// While the admin builds a module for a specialist, requests go out as that
+// specialist (the server honors this only for an admin, and only on a module's
+// details, materials and test). The builder page sets it and clears it on leave.
+let actingSpecialistId = null;
+export function setActingSpecialist(id) {
+  actingSpecialistId = id || null;
+}
+
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (actingSpecialistId) config.headers['X-Act-As-Specialist'] = String(actingSpecialistId);
   return config;
 });
 

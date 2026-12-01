@@ -47,7 +47,16 @@ function ContentRow({ title, detail, button, onClick }) {
 export default function SpecialistModuleEditor() {
   const { topicId } = useParams();
   const { user } = useAuth();
+  if (user && user.userType !== 'specialist') return <Navigate to="/modules" replace />;
+  return <ModuleEditor topicId={topicId} />;
+}
+
+// The editor itself. With `admin` ({ backTo, header }), the admin is building
+// the module for a specialist (requests go out as them, see setActingSpecialist)
+// and publishes it directly instead of submitting it for approval.
+export function ModuleEditor({ topicId, admin = null }) {
   const navigate = useNavigate();
+  const backTo = admin?.backTo || '/modules';
   const [data, setData] = useState(null);
   const [form, setForm] = useState({ title: '', overview: '', hours: '' });
   const [saved, setSaved] = useState(null); // the form as last saved, to know about unsaved changes
@@ -77,12 +86,11 @@ export default function SpecialistModuleEditor() {
 
   useEffect(() => { load(); }, [load]);
 
-  if (user && user.userType !== 'specialist') return <Navigate to="/modules" replace />;
-
   if (!data) {
     return (
       <AppLayout>
-        <Link to="/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+        <Link to={backTo} className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+        {admin?.header}
         {error
           ? <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{error}</p>
           : <SkeletonLines lines={8} label="Loading your module…" className="mt-4 rounded-2xl border border-stone-200 bg-white p-6" />}
@@ -101,8 +109,10 @@ export default function SpecialistModuleEditor() {
     test: counts.testQuestions.pre > 0 && counts.testQuestions.post > 0,
   };
   const canSubmit = ready.about && ready.materials && ready.test;
-  const canSend = ['none', 'draft', 'changes_requested'].includes(status);
+  // A specialist sends a draft to the admin; the admin publishes anything not yet approved.
+  const canSend = admin ? status !== 'approved' : ['none', 'draft', 'changes_requested'].includes(status);
   const locked = !teaches;
+  const firstName = admin ? (data.specialist?.name || 'the specialist').split(' ')[0] : '';
 
   const update = (field) => (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
   const body = () => ({ title: form.title, overview: form.overview, hours: Number(form.hours) });
@@ -135,10 +145,18 @@ export default function SpecialistModuleEditor() {
     setNotice('');
     try {
       if (dirty) await save();
+      if (admin) {
+        const response = await axiosClient.post(`/elevate/my-modules/${topicId}/publish`);
+        setNotice(response.data.message);
+        window.dispatchEvent(new Event('admin-counts-changed'));
+        await load({ keepForm: true });
+        setBusy('');
+        return;
+      }
       await axiosClient.post(`/elevate/my-modules/${topicId}/submit`);
       navigate('/modules', { state: { notice: `“${form.title}” was sent to the admin for approval.` } });
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to submit your module.');
+      setError(requestError.response?.data?.message || (admin ? 'Unable to publish this module.' : 'Unable to submit your module.'));
       await load({ keepForm: true });
       setBusy('');
     }
@@ -151,23 +169,30 @@ export default function SpecialistModuleEditor() {
 
   return (
     <AppLayout>
-      <Link to="/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+      <Link to={backTo} className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
       <div className="mt-3">
         <PageHeader
           eyebrow={[topic.phase, info.name, 'Training design topic'].filter(Boolean).join(' · ')}
-          title={module ? `Your module: ${topic.title}` : `Create your module: ${topic.title}`}
-          subtitle="Your own module for this topic. Beneficiaries who choose you will learn from it."
+          title={admin
+            ? `${module ? '' : 'Build '}${data.specialist?.name || 'Specialist'}’s module: ${topic.title}`
+            : module ? `Your module: ${topic.title}` : `Create your module: ${topic.title}`}
+          subtitle={admin
+            ? `You’re building this module for ${firstName}. It’s theirs: beneficiaries matched to ${firstName} learn from it, and ${firstName} can keep editing it.`
+            : 'Your own module for this topic. Beneficiaries who choose you will learn from it.'}
         />
       </div>
+      {admin?.header}
 
       {locked && (
         <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {topic.title} is no longer in your teaching plan, so this module can&apos;t be changed. <Link to="/learning-plan" className="font-semibold underline">Open your teaching plan</Link>
+          {admin
+            ? <>{topic.title} is no longer in {firstName}&apos;s teaching plan, so this module can&apos;t be changed.</>
+            : <>{topic.title} is no longer in your teaching plan, so this module can&apos;t be changed. <Link to="/learning-plan" className="font-semibold underline">Open your teaching plan</Link></>}
         </p>
       )}
       {status === 'changes_requested' && module.reviewNote && (
         <div role="status" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-red-700">Note from the admin · {formatDate(module.reviewedAt)}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-red-700">{admin ? `Note sent to ${firstName}` : 'Note from the admin'} · {formatDate(module.reviewedAt)}</p>
           <p className="mt-0.5 whitespace-pre-line text-sm text-red-900">{module.reviewNote}</p>
         </div>
       )}
@@ -225,13 +250,25 @@ export default function SpecialistModuleEditor() {
 
         <aside className="rounded-2xl border border-stone-200 bg-white p-5 lg:sticky lg:top-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[17px] font-semibold text-slate-900">{canSend ? 'Ready to submit?' : 'Your module'}</h2>
+            <h2 className="text-[17px] font-semibold text-slate-900">{canSend ? (admin ? 'Ready to publish?' : 'Ready to submit?') : admin ? 'This module' : 'Your module'}</h2>
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold ${statusInfo.style}`}>
               {statusInfo.check && <LineIcon name="check" strokeWidth={2.5} className="h-3 w-3" />}{statusInfo.label}
             </span>
           </div>
-          {status === 'pending' && <p className="mt-2 text-sm text-slate-600">Sent to the admin on {formatDate(module.submittedAt)}. You can keep improving it while you wait.</p>}
-          {status === 'approved' && <p className="mt-2 text-sm text-slate-600">Approved on {formatDate(module.approvedAt)}. Beneficiaries can apply to you, and changes you save show to them right away.</p>}
+          {status === 'pending' && (
+            <p className="mt-2 text-sm text-slate-600">
+              {admin
+                ? `${firstName} sent it for approval on ${formatDate(module.submittedAt)}. Publishing it approves it.`
+                : `Sent to the admin on ${formatDate(module.submittedAt)}. You can keep improving it while you wait.`}
+            </p>
+          )}
+          {status === 'approved' && (
+            <p className="mt-2 text-sm text-slate-600">
+              {admin
+                ? `Approved on ${formatDate(module.approvedAt)}. Beneficiaries can apply to ${firstName}, and changes you save show to them right away.`
+                : `Approved on ${formatDate(module.approvedAt)}. Beneficiaries can apply to you, and changes you save show to them right away.`}
+            </p>
+          )}
           <ul className="mt-3 space-y-2 text-sm">
             <CheckItem done={ready.about}>Title and overview written</CheckItem>
             <CheckItem done={ready.materials}>At least one material</CheckItem>
@@ -246,7 +283,9 @@ export default function SpecialistModuleEditor() {
                   disabled={!canSubmit || Boolean(busy)}
                   className="block w-full rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-bold text-brand-900 transition hover:bg-accent-550 disabled:opacity-40"
                 >
-                  {busy === 'submit' ? 'Sending…' : status === 'changes_requested' ? 'Resubmit for approval' : 'Submit for approval'}
+                  {admin
+                    ? (busy === 'submit' ? 'Publishing…' : 'Publish module')
+                    : busy === 'submit' ? 'Sending…' : status === 'changes_requested' ? 'Resubmit for approval' : 'Submit for approval'}
                 </button>
               )}
               <button
@@ -259,7 +298,13 @@ export default function SpecialistModuleEditor() {
               </button>
             </div>
           )}
-          {canSend && <p className="mt-3 text-xs text-slate-500">The admin reviews it. Beneficiaries can apply to you once it&apos;s approved.</p>}
+          {canSend && (
+            <p className="mt-3 text-xs text-slate-500">
+              {admin
+                ? `Publishing approves it right away, with no review step. Beneficiaries can then apply to ${firstName}.`
+                : <>The admin reviews it. Beneficiaries can apply to you once it&apos;s approved.</>}
+            </p>
+          )}
         </aside>
       </div>
 

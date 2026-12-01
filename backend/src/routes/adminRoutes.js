@@ -13,7 +13,7 @@ const {
   listUsers,
   navCounts,
 } = require('../controllers/adminDirectoryController');
-const { listModulesForReview, getModuleForReview, reviewSpecialistModule } = require('../controllers/specialistModuleController');
+const { listModulesForReview, getModuleForReview, reviewSpecialistModule, listTopicSpecialists } = require('../controllers/specialistModuleController');
 const { beneficiaryPortfolio } = require('../controllers/portfolioController');
 const { adminOverview } = require('../controllers/adminOverviewController');
 const { openAdminChat } = require('../controllers/messageController');
@@ -63,6 +63,8 @@ router.put('/training-design/modules/:moduleId', updateModule);
 router.post('/training-design/modules/:moduleId/move', moveModule);
 router.patch('/training-design/modules/:moduleId', setModuleHidden);
 router.delete('/training-design/modules/:moduleId', removeModule);
+// Who teaches a module, so the admin can build its content for one of them.
+router.get('/training-design/modules/:topicId/specialists', listTopicSpecialists);
 
 // Module approval: the modules specialists create for ELEVATE topics.
 router.get('/modules', listModulesForReview);

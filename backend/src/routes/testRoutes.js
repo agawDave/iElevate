@@ -1,17 +1,18 @@
 const express = require('express');
-const { requireAuth } = require('../middleware/authMiddleware');
+const { requireAuth, actAsSpecialist } = require('../middleware/authMiddleware');
 const { listQuestions, createQuestion, createQuestions, updateQuestion, deleteQuestion, takeTest, openPostTest, finishStudying } = require('../controllers/testController');
 
 const router = express.Router();
 
 // Specialists: the pre-test and post-test questions for a topic they teach
 // (each question belongs to one: body.kind = pre | post). /bulk adds many at
-// once (a pasted quiz or a Word file).
-router.get('/', requireAuth, listQuestions);
-router.post('/', requireAuth, createQuestion);
-router.post('/bulk', requireAuth, createQuestions);
-router.put('/:questionId', requireAuth, updateQuestion);
-router.delete('/:questionId', requireAuth, deleteQuestion);
+// once (a pasted quiz or a Word file). The admin can write them for a
+// specialist (X-Act-As-Specialist).
+router.get('/', requireAuth, actAsSpecialist, listQuestions);
+router.post('/', requireAuth, actAsSpecialist, createQuestion);
+router.post('/bulk', requireAuth, actAsSpecialist, createQuestions);
+router.put('/:questionId', requireAuth, actAsSpecialist, updateQuestion);
+router.delete('/:questionId', requireAuth, actAsSpecialist, deleteQuestion);
 // Learners: "I've finished studying" opens their post-test. Before /:kind, which would catch it.
 router.post('/module/:moduleId/finish', requireAuth, finishStudying);
 // Learners: take the pre-test or the post-test (kind = pre | post).

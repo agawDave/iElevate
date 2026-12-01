@@ -121,7 +121,14 @@ async function getMyModule(req, res) {
     teachesTopic(req.user.id, topicId),
     contentCounts(topicId, req.user.id),
   ]);
-  if (!module && !teaches) return res.status(403).json({ success: false, message: 'Add this topic to your teaching plan first.' });
+  if (!module && !teaches) {
+    return res.status(403).json({ success: false, message: req.actingAdmin ? 'This specialist doesn’t teach this topic.' : 'Add this topic to your teaching plan first.' });
+  }
+  let specialist = null;
+  if (req.actingAdmin) {
+    const [[row]] = await pool.query('SELECT id, full_name, avatar_url FROM users WHERE id = ?', [req.user.id]);
+    specialist = { id: row.id, name: row.full_name, avatar: row.avatar_url || null };
+  }
   res.json({
     success: true,
     data: {
@@ -130,6 +137,8 @@ async function getMyModule(req, res) {
       counts,
       teaches,
       missing: missingForSubmit(module, counts),
+      // Set when the admin is building this module for the specialist.
+      specialist,
     },
   });
 }
@@ -140,7 +149,9 @@ async function saveMyModule(req, res) {
   if (!await requireSpecialist(req, res)) return;
   const topicId = Number(req.params.topicId);
   if (!await loadTopic(topicId)) return res.status(404).json({ success: false, message: 'That ELEVATE topic was not found.' });
-  if (!await teachesTopic(req.user.id, topicId)) return res.status(403).json({ success: false, message: 'Add this topic to your teaching plan first.' });
+  if (!await teachesTopic(req.user.id, topicId)) {
+    return res.status(403).json({ success: false, message: req.actingAdmin ? 'This specialist doesn’t teach this topic.' : 'Add this topic to your teaching plan first.' });
+  }
   const fields = readFields(req.body);
   if (fields.error) return res.status(400).json({ success: false, message: fields.error });
   const { title, overview, hours } = fields.value;
@@ -152,11 +163,47 @@ async function saveMyModule(req, res) {
     [topicId, req.user.id, title, overview, hours]
   );
   const module = await findModule(topicId, req.user.id);
-  res.json({
-    success: true,
-    message: existing ? 'Saved.' : 'Module created. Add your materials and the pre/post-test, then submit it for approval.',
-    data: moduleDto(module),
+  let message = existing ? 'Saved.' : 'Module created. Add your materials and the pre/post-test, then submit it for approval.';
+  if (req.actingAdmin && !existing) message = 'Module created. Add the materials and the pre/post-test, then publish it.';
+  res.json({ success: true, message, data: moduleDto(module) });
+}
+
+// The admin built (or finished) the module for the specialist: it is approved
+// at once, with no review step. Same requirements as submitting.
+async function publishModule(req, res) {
+  if (!req.actingAdmin) return res.status(403).json({ success: false, message: 'Only the admin publishes a module directly. Submit it for approval instead.' });
+  if (!await requireSpecialist(req, res)) return;
+  const topicId = Number(req.params.topicId);
+  const topic = await loadTopic(topicId);
+  if (!topic) return res.status(404).json({ success: false, message: 'That ELEVATE topic was not found.' });
+  if (!await teachesTopic(req.user.id, topicId)) return res.status(403).json({ success: false, message: 'This specialist doesn’t teach this topic.' });
+  const module = await findModule(topicId, req.user.id);
+  if (!module) return res.status(400).json({ success: false, message: 'Save the module first.' });
+  if (module.status === 'approved') return res.status(409).json({ success: false, message: 'This module is already approved.' });
+  const missing = missingForSubmit(module, await contentCounts(topicId, req.user.id));
+  if (missing.length) {
+    return res.status(400).json({ success: false, message: `Before publishing, add ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`, data: { missing } });
+  }
+  const [result] = await pool.query(
+    `UPDATE specialist_modules
+     SET status = 'approved', review_note = NULL, reviewed_by = ?, reviewed_at = NOW(), approved_at = NOW(),
+         submitted_at = COALESCE(submitted_at, NOW())
+     WHERE id = ? AND status <> 'approved'`,
+    [req.actingAdmin.id, module.id]
+  );
+  if (!result.affectedRows) return res.status(409).json({ success: false, message: 'This module changed in the meantime. Reload the page.' });
+  await logActivity({ userId: req.actingAdmin.id, action: 'module_approved', moduleId: topicId, targetUserId: req.user.id, details: module.title });
+  notify(req.app, req.user.id, {
+    type: 'module_review',
+    kind: 'approved',
+    moduleId: topicId,
+    moduleTitle: module.title,
+    senderName: 'Admin',
+    link: `/teach/${topicId}`,
+    body: `The admin set up your module “${module.title}” and published it. Beneficiaries can now apply to you for ${topic.title}, and you can keep editing it.`,
   });
+  res.json({ success: true, message: 'Published. Beneficiaries can now apply to this specialist for this topic.', data: moduleDto(await findModule(topicId, req.user.id)) });
+  recomputeAssignmentsForSpecialist().catch((error) => console.error('Recompute after module publish failed:', error.message));
 }
 
 // Sends the module to the admin.
@@ -351,10 +398,49 @@ async function reviewSpecialistModule(req, res) {
   }
 }
 
+// The specialists who teach a topic, with their module for it if they have
+// one, so the admin can pick whose module to build.
+async function listTopicSpecialists(req, res) {
+  const topicId = Number(req.params.topicId);
+  const topic = await loadTopic(topicId);
+  if (!topic) return res.status(404).json({ success: false, message: 'That ELEVATE topic was not found.' });
+  const [rows] = await pool.query(
+    `SELECT u.id, u.full_name, u.avatar_url, sm.title, sm.status,
+            (SELECT COUNT(*) FROM module_resources r WHERE r.module_id = ? AND r.uploaded_by = u.id) AS materials,
+            (SELECT COUNT(*) FROM module_test_questions q WHERE q.module_id = ? AND q.specialist_id = u.id AND q.test_kind = 'pre') AS pre_n,
+            (SELECT COUNT(*) FROM module_test_questions q WHERE q.module_id = ? AND q.specialist_id = u.id AND q.test_kind = 'post') AS post_n
+     FROM users u
+     LEFT JOIN specialist_modules sm ON sm.topic_id = ? AND sm.specialist_id = u.id
+     WHERE u.user_type = 'specialist' AND u.status = 'active' AND u.role NOT IN ('admin', 'moderator')
+       AND EXISTS (
+         SELECT 1 FROM module_skills ms
+         JOIN user_skills us ON us.skill_id = ms.skill_id AND us.relation_type = 'teaches' AND us.user_id = u.id
+         WHERE ms.module_id = ? AND ms.is_primary = 1
+       )
+     ORDER BY u.full_name`,
+    [topicId, topicId, topicId, topicId, topicId]
+  );
+  res.json({
+    success: true,
+    data: {
+      topic: { id: topic.id, title: topic.title, phase: topic.phase },
+      specialists: rows.map((row) => ({
+        id: row.id,
+        name: row.full_name,
+        avatar: row.avatar_url || null,
+        module: row.status ? { title: row.title, status: row.status } : null,
+        counts: { materials: Number(row.materials), testQuestions: { pre: Number(row.pre_n), post: Number(row.post_n) } },
+      })),
+    },
+  });
+}
+
 module.exports = {
   getMyModule,
   saveMyModule,
   submitMyModule,
+  publishModule,
+  listTopicSpecialists,
   listModulesForReview,
   getModuleForReview,
   reviewSpecialistModule,

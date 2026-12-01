@@ -5,7 +5,8 @@ import ModulesTabs from '../../components/admin/ModulesTabs';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import EmptyState from '../../components/ui/EmptyState';
 import LineIcon from '../../components/ui/LineIcon';
-import { MODULE_STATUS, contentSummary, testsSummary } from '../../lib/moduleStatus';
+import { Link } from 'react-router-dom';
+import { MODULE_STATUS, adminModuleBuilderPath, contentSummary, testsSummary } from '../../lib/moduleStatus';
 
 const TABS = [
   { value: 'pending', label: 'Waiting' },
@@ -83,6 +84,11 @@ function ModuleReview({ moduleId, onReviewed }) {
         ) : <p className="text-slate-500">None</p>}
       </Section>
       <Section title="Pre-test & post-test">{testsSummary(module.testQuestions)}</Section>
+      <div className="py-3">
+        <Link to={adminModuleBuilderPath(module.topicId, module.specialist.id)} className="text-sm font-semibold text-brand-600 hover:underline">
+          Open the content to edit it yourself →
+        </Link>
+      </div>
 
       {module.status === 'pending' && (
         <div className="pt-4">

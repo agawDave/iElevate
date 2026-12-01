@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
+import { adminModuleBuilderPath } from '../../lib/moduleStatus';
 import { AdminHeader, DetailPanel, SearchBox } from '../../components/admin/Directory';
 import ModulesTabs from '../../components/admin/ModulesTabs';
 import { headerButtonClass, headerPrimaryClass } from '../../components/layout/PageHeader';
@@ -31,7 +33,12 @@ function ModuleRow({ module, goalLabels, onEdit, onMove, first, last }) {
           {module.learners > 0 && <span className="rounded-full bg-stone-100 px-2 text-[11px] font-semibold text-slate-600">{plural(module.learners, 'learner', 'learners')}</span>}
         </div>
       </div>
-      <button type="button" onClick={onEdit} className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-stone-50">Edit</button>
+      <div className="flex flex-wrap justify-end gap-1.5">
+        {!module.hidden && (
+          <Link to={adminModuleBuilderPath(module.id)} title="Build the materials and pre/post-test for a specialist" className="rounded-lg border border-brand-600 bg-white px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50">Content</Link>
+        )}
+        <button type="button" onClick={onEdit} className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-stone-50">Edit</button>
+      </div>
     </li>
   );
 }
