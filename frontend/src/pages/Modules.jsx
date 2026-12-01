@@ -69,7 +69,7 @@ const STAGE_BADGES = {
   apply: { label: 'Not applied yet', style: 'bg-stone-100 text-slate-600' },
   soon: { label: 'Coming soon', style: 'bg-stone-100 text-slate-600' },
   queued: { label: 'Next up', style: 'bg-accent-50 text-accent-700' },
-  incoming: { label: 'Incoming', style: 'bg-amber-50 text-amber-800' },
+  incoming: { label: 'Applying', style: 'bg-amber-50 text-amber-800' },
   ongoing: { label: 'Ongoing', style: 'bg-brand-50 text-brand-600' },
   completed: { label: 'Completed', style: 'bg-emerald-50 text-emerald-700', check: true },
 };
@@ -464,7 +464,8 @@ export default function Modules() {
     : Object.fromEntries(['apply', 'incoming', 'ongoing', 'completed'].map((key) => [key, learnerTopics.filter((topic) => topic.stage === key).length]));
   const tabs = [
     { key: 'all', label: 'All topics', count: modules.length },
-    ...STAGES.map((stage) => ({ ...stage, count: counts[stage.key] })),
+    // Beneficiaries see their applications as "Applying"; specialists, as "Incoming".
+    ...STAGES.map((stage) => ({ ...stage, label: !isSpecialist && stage.key === 'incoming' ? 'Applying' : stage.label, count: counts[stage.key] })),
   ];
   const requestedTab = searchParams.get('tab');
   const defaultTab = 'all';

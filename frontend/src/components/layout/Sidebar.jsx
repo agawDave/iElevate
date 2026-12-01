@@ -271,7 +271,7 @@ export default function Sidebar() {
       return <span title="The admin is waiting for your reply" className="h-2.5 w-2.5 rounded-full bg-red-500"><span className="sr-only">The admin is waiting for your reply</span></span>;
     }
     if (l.to === '/modules' && incomingMatches > 0) return <span title={`${incomingMatches} new`} className="h-5 px-1.5 rounded-full bg-accent-500 text-brand-900 text-[10px] font-bold flex items-center justify-center">{incomingMatches} new</span>;
-    if (l.to === '/announcements' && newAnnouncements > 0) return <span title={`${newAnnouncements} new`} className="h-5 px-1.5 rounded-full bg-accent-500 text-brand-900 text-[10px] font-bold flex items-center justify-center">{newAnnouncements} new</span>;
+    if (l.to === '/announcements' && newAnnouncements > 0) return <span title={`${newAnnouncements} new announcement${newAnnouncements === 1 ? '' : 's'}`} className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-accent-500 text-brand-900 text-[10px] font-bold flex items-center justify-center">{newAnnouncements}<span className="sr-only"> new</span></span>;
     if (l.to === '/sessions' && pendingSessions > 0) return <span className="min-w-5 h-5 px-1 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center">{pendingSessions}</span>;
     if (l.badge && adminCounts?.[l.badge] > 0) {
       return (
