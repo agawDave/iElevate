@@ -14,6 +14,7 @@ const {
   navCounts,
 } = require('../controllers/adminDirectoryController');
 const { listModulesForReview, getModuleForReview, reviewSpecialistModule, listTopicSpecialists } = require('../controllers/specialistModuleController');
+const { createAnnouncement, updateAnnouncement, deleteAnnouncement } = require('../controllers/announcementController');
 const { beneficiaryPortfolio } = require('../controllers/portfolioController');
 const { adminOverview } = require('../controllers/adminOverviewController');
 const { openAdminChat } = require('../controllers/messageController');
@@ -70,5 +71,10 @@ router.get('/training-design/modules/:topicId/specialists', listTopicSpecialists
 router.get('/modules', listModulesForReview);
 router.get('/modules/:moduleId', getModuleForReview);
 router.patch('/modules/:moduleId', reviewSpecialistModule);
+
+// Announcements to everyone in iELEVATE (everyone reads them at /api/announcements).
+router.post('/announcements', createAnnouncement);
+router.put('/announcements/:announcementId', updateAnnouncement);
+router.delete('/announcements/:announcementId', deleteAnnouncement);
 
 module.exports = router;

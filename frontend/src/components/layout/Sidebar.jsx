@@ -6,8 +6,14 @@ import axiosClient from '../../api/axiosClient';
 import { useSocket } from '../../context/SocketContext';
 import elevateLogo from '../../assets/elevate-logo.png';
 import LineIcon from '../ui/LineIcon';
+import { unseenCount } from '../../lib/announcements';
 
 const icons = {
+  announce: (
+    <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
+      <path d="M16 3.5a1 1 0 00-1.45-.9L8.76 5.5H5a3 3 0 000 6h.3l1.1 4.4A1.5 1.5 0 007.86 17h.64a1.5 1.5 0 001.46-1.86l-.9-3.6 5.49 2.75A1 1 0 0016 13.4V3.5zM18 7a1 1 0 011 1v1a1 1 0 11-2 0V8a1 1 0 011-1z" />
+    </svg>
+  ),
   dashboard: (
     <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
       <path d="M3 3h6v6H3V3zm8 0h6v6h-6V3zM3 11h6v6H3v-6zm8 0h6v6h-6v-6z" />
@@ -98,6 +104,7 @@ const links = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { to: '/modules', label: 'Modules', icon: 'modules' },
   { to: '/sessions', label: 'Sessions', icon: 'sessions' },
+  { to: '/announcements', label: 'Announcements', icon: 'announce' },
   { to: '/portfolio', label: 'My Portfolio', icon: 'credentials', beneficiaryOnly: true },
   { to: '/learning-plan', label: 'My Learning Plan', specialistLabel: 'My Teaching Plan', icon: 'plan' },
   { to: '/profile', label: 'Profile', icon: 'profile', apart: true },
@@ -108,6 +115,7 @@ const ADMIN_LINKS = [
   { to: '/admin/beneficiaries', label: 'Beneficiaries', icon: 'people', badge: 'unread_beneficiaries', badgeTitle: 'unread messages' },
   { to: '/admin/specialists', label: 'Specialists', icon: 'specialists', badge: 'unread_specialists', badgeTitle: 'unread messages' },
   { to: '/admin/modules', label: 'Modules', icon: 'design', badge: 'pending_modules', badgeTitle: 'waiting for approval' },
+  { to: '/admin/announcements', label: 'Announcements', icon: 'announce' },
   { to: '/admin/reports', label: 'Reports', icon: 'reports' },
   { to: '/admin/activity', label: 'Activity log', icon: 'activity' },
   { to: '/admin/users', label: 'Manage users', icon: 'admin', apart: true },
@@ -144,6 +152,22 @@ export default function Sidebar() {
   const [adminCounts, setAdminCounts] = useState(null);
   // The admin wrote last in their chat with this user: a red dot on Dashboard (where the chat is).
   const [adminWaiting, setAdminWaiting] = useState(false);
+
+  // Announcements newer than the last one this person saw: a badge on Announcements.
+  // Loads with each page and when one is posted, changed or seen (not polled).
+  const [announcements, setAnnouncements] = useState([]);
+  const [, setSeenTick] = useState(0);
+  function loadAnnouncements() {
+    if (!user || user.role === 'admin') return;
+    axiosClient.get('/announcements').then((response) => setAnnouncements(response.data.data)).catch(() => {});
+  }
+  useEffect(() => {
+    loadAnnouncements();
+    const onSeen = () => setSeenTick((tick) => tick + 1);
+    window.addEventListener('announcements-seen', onSeen);
+    return () => window.removeEventListener('announcements-seen', onSeen);
+  }, [user]);
+  const newAnnouncements = user ? unseenCount(announcements, user.id) : 0;
 
   // Not polled (the sidebar already polls every 10 seconds, close to the rate
   // limit): it loads with each page, when the admin writes and when the user replies.
@@ -188,6 +212,13 @@ export default function Sidebar() {
       // Topic chats show as dots on Modules, not as a pop-up. For admins: a module
       // sent for approval, or a reply to their chat (unread badges, no pop-up).
       if (notification.type === 'module_message') return;
+      // The admin's announcement pops up for everyone else; a change just refreshes the badge.
+      if (notification.type === 'announcement' || notification.type === 'announcement_changed') {
+        if (user?.role === 'admin') return;
+        if (notification.type === 'announcement') setMessageNotification(notification);
+        loadAnnouncements();
+        return;
+      }
       if (notification.type === 'module_submitted' || (notification.type === 'admin_message' && user?.role === 'admin')) {
         loadNotifications();
         return;
@@ -240,6 +271,7 @@ export default function Sidebar() {
       return <span title="The admin is waiting for your reply" className="h-2.5 w-2.5 rounded-full bg-red-500"><span className="sr-only">The admin is waiting for your reply</span></span>;
     }
     if (l.to === '/modules' && incomingMatches > 0) return <span title={`${incomingMatches} new`} className="h-5 px-1.5 rounded-full bg-accent-500 text-brand-900 text-[10px] font-bold flex items-center justify-center">{incomingMatches} new</span>;
+    if (l.to === '/announcements' && newAnnouncements > 0) return <span title={`${newAnnouncements} new`} className="h-5 px-1.5 rounded-full bg-accent-500 text-brand-900 text-[10px] font-bold flex items-center justify-center">{newAnnouncements} new</span>;
     if (l.to === '/sessions' && pendingSessions > 0) return <span className="min-w-5 h-5 px-1 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center">{pendingSessions}</span>;
     if (l.badge && adminCounts?.[l.badge] > 0) {
       return (
@@ -286,7 +318,7 @@ export default function Sidebar() {
           aria-live="polite"
         >
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-500 text-brand-900" aria-hidden="true">
-            <LineIcon name={{ module_session: 'calendar', module_application: 'clipboard', module_activity: 'pencil', module_review: messageNotification.kind === 'approved' ? 'check' : 'pencil', admin_message: 'chat' }[messageNotification.type] || 'clipboard'} />
+            <LineIcon name={{ module_session: 'calendar', module_application: 'clipboard', module_activity: 'pencil', module_review: messageNotification.kind === 'approved' ? 'check' : 'pencil', admin_message: 'chat', announcement: 'alert' }[messageNotification.type] || 'clipboard'} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-semibold">{messageNotification.senderName} · {messageNotification.moduleTitle}</span>

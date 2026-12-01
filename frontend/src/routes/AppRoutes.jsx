@@ -13,6 +13,7 @@ import ModulePage from '../pages/ModulePage';
 import SpecialistModuleEditor from '../pages/SpecialistModuleEditor';
 import Sessions from '../pages/Sessions';
 import Portfolio from '../pages/Portfolio';
+import Announcements from '../pages/Announcements';
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import AdminBeneficiaries from '../pages/admin/AdminBeneficiaries';
 import AdminSpecialists from '../pages/admin/AdminSpecialists';
@@ -22,6 +23,7 @@ import AdminUsers from '../pages/admin/AdminUsers';
 import AdminReports from '../pages/admin/AdminReports';
 import AdminActivityLog from '../pages/admin/AdminActivityLog';
 import AdminPortfolio from '../pages/admin/AdminPortfolio';
+import AdminAnnouncements from '../pages/admin/AdminAnnouncements';
 import NotFound from '../pages/NotFound';
 
 export default function AppRoutes() {
@@ -49,6 +51,7 @@ export default function AppRoutes() {
 
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/portfolio" element={<Portfolio />} />
+          <Route path="/announcements" element={<Announcements />} />
           <Route path="/credentials" element={<Navigate to="/portfolio" replace />} />
         </Route>
       </Route>
@@ -61,6 +64,7 @@ export default function AppRoutes() {
         <Route path="/admin/modules" element={<AdminModulesPage />} />
         <Route path="/admin/modules/:topicId/build" element={<AdminModuleBuilder />} />
         <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/announcements" element={<AdminAnnouncements />} />
         <Route path="/admin/reports" element={<AdminReports />} />
         <Route path="/admin/activity" element={<AdminActivityLog />} />
       </Route>

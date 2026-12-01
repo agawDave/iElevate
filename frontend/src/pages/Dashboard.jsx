@@ -3,6 +3,7 @@ import AppLayout from '../components/layout/AppLayout';
 import { useAuth } from '../context/AuthContext';
 import LearnerDashboard from '../components/dashboard/LearnerDashboard';
 import SpecialistDashboard from '../components/dashboard/SpecialistDashboard';
+import LatestAnnouncement from '../components/dashboard/LatestAnnouncement';
 
 function greeting() {
   const h = new Date().getHours();
@@ -28,5 +29,10 @@ export default function Dashboard() {
   } else {
     content = <LearnerDashboard greeting={greeting()} firstName={firstName} />;
   }
-  return <AppLayout>{content}</AppLayout>;
+  return (
+    <AppLayout>
+      {user?.role !== 'moderator' && <LatestAnnouncement />}
+      {content}
+    </AppLayout>
+  );
 }
