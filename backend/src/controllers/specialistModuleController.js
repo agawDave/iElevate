@@ -5,7 +5,8 @@ const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssign
 // Specialists create their own module for each ELEVATE topic they teach; the
 // admin approves it before beneficiaries can apply to them for that topic.
 //   draft -> pending (sent to the admin) -> approved
-//                                        -> changes_requested (with a note) -> pending ...
+// (The admin edits a module in the builder instead of sending it back; older
+// modules may still be changes_requested, which the specialist resubmits.)
 // The module's materials, activities and pre/post-test are linked by
 // (topic, specialist), the same as before modules had an owner.
 
@@ -346,14 +347,11 @@ async function getModuleForReview(req, res) {
   });
 }
 
-// The admin approves a module waiting for review, or asks for changes with a
-// note the specialist sees.
+// The admin approves a module waiting for review. There's no sending it back:
+// the admin fixes what's needed in the module builder, then approves.
+// (Modules sent back before this still show the note and can be resubmitted.)
 async function reviewSpecialistModule(req, res) {
-  const status = req.body?.status;
-  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
-  if (!['approved', 'changes_requested'].includes(status)) return res.status(400).json({ success: false, message: 'Approve the module or ask for changes.' });
-  if (status === 'changes_requested' && note.length < 5) return res.status(400).json({ success: false, message: 'Write a note telling the specialist what to change.' });
-  if (note.length > LIMITS.note) return res.status(400).json({ success: false, message: `Keep the note under ${LIMITS.note} characters.` });
+  if (req.body?.status !== 'approved') return res.status(400).json({ success: false, message: 'Edit the module yourself, then approve it.' });
   const [[module]] = await pool.query(
     `SELECT sm.id, sm.topic_id, sm.specialist_id, sm.title, sm.status, lm.title AS topic_title
      FROM specialist_modules sm JOIN learning_modules lm ON lm.id = sm.topic_id WHERE sm.id = ?`,
@@ -362,40 +360,33 @@ async function reviewSpecialistModule(req, res) {
   if (!module) return res.status(404).json({ success: false, message: 'Module not found.' });
   const [result] = await pool.query(
     `UPDATE specialist_modules
-     SET status = ?, review_note = ?, reviewed_by = ?, reviewed_at = NOW(),
-         approved_at = IF(? = 'approved', NOW(), approved_at)
+     SET status = 'approved', review_note = NULL, reviewed_by = ?, reviewed_at = NOW(), approved_at = NOW()
      WHERE id = ? AND status = 'pending'`,
-    [status, note || null, req.user.id, status, module.id]
+    [req.user.id, module.id]
   );
   if (!result.affectedRows) return res.status(409).json({ success: false, message: 'This module is no longer waiting for review.' });
 
-  const approved = status === 'approved';
   await logActivity({
     userId: req.user.id,
-    action: approved ? 'module_approved' : 'module_changes_requested',
+    action: 'module_approved',
     moduleId: module.topic_id,
     targetUserId: module.specialist_id,
     details: module.title,
   });
-  const review = {
+  notify(req.app, module.specialist_id, {
     type: 'module_review',
-    kind: approved ? 'approved' : 'changes',
+    kind: 'approved',
     moduleId: module.topic_id,
     moduleTitle: module.title,
     senderName: 'Admin',
-    link: approved ? '/modules' : `/teach/${module.topic_id}`,
-    body: approved
-      ? `Your module “${module.title}” was approved. Beneficiaries can now apply to you for ${module.topic_title}.`
-      : `The admin asked for changes to “${module.title}”: ${note}`,
-  };
-  notify(req.app, module.specialist_id, review);
-  res.json({ success: true, message: approved ? 'Module approved' : 'Changes requested' });
+    link: '/modules',
+    body: `Your module “${module.title}” was approved. Beneficiaries can now apply to you for ${module.topic_title}.`,
+  });
+  res.json({ success: true, message: 'Module approved' });
 
   // A newly approved module can be the best fit for beneficiaries who were
   // waiting for this topic, so their matches are brought up to date.
-  if (approved) {
-    recomputeAssignmentsForSpecialist().catch((error) => console.error('Recompute after module approval failed:', error.message));
-  }
+  recomputeAssignmentsForSpecialist().catch((error) => console.error('Recompute after module approval failed:', error.message));
 }
 
 // The specialists who teach a topic, with their module for it if they have

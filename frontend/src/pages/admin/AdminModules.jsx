@@ -8,10 +8,10 @@ import LineIcon from '../../components/ui/LineIcon';
 import { Link } from 'react-router-dom';
 import { MODULE_STATUS, adminModuleBuilderPath, contentSummary, testsSummary } from '../../lib/moduleStatus';
 
+// No "changes requested": the admin edits the module themself instead of sending it back.
 const TABS = [
   { value: 'pending', label: 'Waiting' },
   { value: 'approved', label: 'Approved' },
-  { value: 'changes_requested', label: 'Changes requested' },
 ];
 const MATERIAL_TYPES = { pdf: 'PDF', docx: 'Document', video: 'Video', link: 'Link', xlsx: 'Spreadsheet', pptx: 'Slides' };
 
@@ -28,31 +28,25 @@ function Section({ title, children }) {
 function ModuleReview({ moduleId, onReviewed }) {
   const [module, setModule] = useState(null);
   const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setModule(null);
     setError('');
-    setNote('');
     axiosClient.get(`/admin/modules/${moduleId}`)
       .then((response) => setModule(response.data.data))
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to open this module.'));
   }, [moduleId]);
 
-  async function review(status) {
-    if (status === 'changes_requested' && note.trim().length < 5) {
-      setError('Write a note telling the specialist what to change.');
-      return;
-    }
-    setBusy(status);
+  async function approve() {
+    setBusy(true);
     setError('');
     try {
-      const response = await axiosClient.patch(`/admin/modules/${moduleId}`, { status, note });
+      const response = await axiosClient.patch(`/admin/modules/${moduleId}`, { status: 'approved' });
       onReviewed(`${module.title}: ${response.data.message.toLowerCase()}.`);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to review this module.');
-      setBusy('');
+      setError(requestError.response?.data?.message || 'Unable to approve this module.');
+      setBusy(false);
     }
   }
 
@@ -93,34 +87,30 @@ function ModuleReview({ moduleId, onReviewed }) {
       {module.status === 'pending' && (
         <div className="pt-4">
           <div className="rounded-xl border border-stone-200 p-4">
-            <label htmlFor="review-note" className="text-sm font-medium text-slate-700">
-              Note to the specialist <span className="font-normal text-slate-500">(needed to ask for changes)</span>
-            </label>
-            <textarea id="review-note" value={note} onChange={(event) => setNote(event.target.value)} rows={3} maxLength={1000} className="mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" placeholder="e.g. Please add the post-test before resubmitting." />
+            <p className="text-sm text-slate-700">Something to fix? Open the content above and change it yourself, then approve.</p>
             {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" disabled={Boolean(busy)} onClick={() => review('approved')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{busy === 'approved' ? 'Approving…' : 'Approve'}</button>
-              <button type="button" disabled={Boolean(busy)} onClick={() => review('changes_requested')} className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-50 disabled:opacity-50">{busy === 'changes_requested' ? 'Sending…' : 'Ask for changes'}</button>
+            <div className="mt-3">
+              <button type="button" disabled={busy} onClick={approve} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? 'Approving…' : 'Approve'}</button>
             </div>
             <p className="mt-2 text-xs text-slate-500">Once approved, beneficiaries who need {module.topicTitle} can apply to {module.specialist.name.split(' ')[0]}.</p>
           </div>
         </div>
-      )}
-      {module.status === 'changes_requested' && module.reviewNote && (
-        <Section title="Your note"><p className="whitespace-pre-line rounded-lg bg-red-50 px-3 py-2 text-red-900">{module.reviewNote}</p></Section>
       )}
     </div>
   );
 }
 
 // Modules → Approval: the modules specialists create for ELEVATE topics,
-// waiting for the admin, approved, or sent back with a note.
+// waiting for the admin or approved.
 export default function AdminModules() {
   const { rows, pagination, extra, loading, error, params, setParam, setParams, reload } = useDirectory('/admin/modules', { status: 'pending' });
   const [openId, setOpenId] = useState(null);
   const [notice, setNotice] = useState('');
   const counts = extra.counts || {};
   const close = useCallback(() => setOpenId(null), []);
+  // Old links to the removed "Changes requested" tab open Waiting.
+  const knownTab = TABS.some((tab) => tab.value === params.status);
+  useEffect(() => { if (!knownTab) setParams({ status: 'pending' }); }, [knownTab, setParams]);
 
   function reviewed(message) {
     setOpenId(null);
@@ -171,9 +161,7 @@ export default function AdminModules() {
         {!loading && !error && !rows.length && !params.q ? (
           params.status === 'pending'
             ? <EmptyState icon="check" className="py-8" title="Nothing to review">Modules that specialists submit wait here for your approval.</EmptyState>
-            : params.status === 'approved'
-              ? <EmptyState icon="doc" compact className="py-8" title="No approved modules yet">Approved modules show here. Beneficiaries can apply to them.</EmptyState>
-              : <EmptyState icon="doc" compact className="py-8" title="No modules sent back">Modules you ask to change show here until the specialist resubmits them.</EmptyState>
+            : <EmptyState icon="doc" compact className="py-8" title="No approved modules yet">Approved modules show here. Beneficiaries can apply to them.</EmptyState>
         ) : (
           <DirectoryTable
             columns={columns}
