@@ -141,3 +141,11 @@
     transform: translateY(1px) scale(0.99);
   }
 }
+
+/* Reports: printing one part. While it prints, the page hides and the copy of
+   that part (rendered into .print-sheet at the end of the body) shows. */
+.print-sheet { display: none; }
+@media print {
+  body.printing-one > #root { display: none !important; }
+  body.printing-one > .print-sheet { display: block; }
+}

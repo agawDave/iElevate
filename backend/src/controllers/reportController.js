@@ -691,8 +691,19 @@ async function getReport(req, res) {
 
   // ---- completion table: every beneficiary against every module (the phase and
   // topic filters pick the modules). All time, not the period: who has finished what.
+  // The roster is also the "All beneficiaries" list: everyone registered, any
+  // date, with their details and topics.
   const [rosterRows, allCertificates] = await Promise.all([
-    q(`SELECT b.id, b.full_name FROM users b WHERE ${LEARNERS} AND b.status <> 'deleted' ORDER BY b.full_name, b.id`, []),
+    q(`SELECT b.id, b.full_name, b.email, b.mobile_number, b.sex, b.age, b.city, b.status, b.created_at, b.last_login_at,
+              c.barangay, COALESCE(p.goal_other, g.label) AS goal,
+              (SELECT COUNT(*) FROM elevate_module_assignments a WHERE a.beneficiary_id = b.id AND a.assignment_status = 'assigned'
+                 AND NOT EXISTS (SELECT 1 FROM module_certificates x WHERE x.user_id = a.beneficiary_id AND x.module_id = a.module_id)) AS ongoing,
+              (SELECT COUNT(*) FROM module_certificates mc WHERE mc.user_id = b.id) AS certified
+       FROM users b
+       LEFT JOIN user_learning_circumstances c ON c.user_id = b.id
+       LEFT JOIN elevate_learner_profiles p ON p.user_id = b.id
+       LEFT JOIN program_goals g ON g.value = p.goal_track
+       WHERE ${LEARNERS} AND b.status <> 'deleted' ORDER BY b.full_name, b.id`, []),
     q(`SELECT mc.user_id, mc.module_id, mc.issued_at FROM module_certificates mc
        JOIN learning_modules lm ON lm.id = mc.module_id AND ${T.sql}
        JOIN users b ON b.id = mc.user_id AND ${LEARNERS}`, [...T.params]),
@@ -707,6 +718,23 @@ async function getReport(req, res) {
     modules: topics.map((topic) => ({ id: topic.id, title: topic.title, phase: topic.phase })),
     beneficiaries: rosterRows.map((row) => ({ id: row.id, name: row.full_name, completed: completedOf.get(Number(row.id)) || {} })),
   };
+  const roster = rosterRows.map((row) => ({
+    id: row.id,
+    name: row.full_name,
+    email: row.email,
+    mobile: row.mobile_number || '',
+    sex: row.sex || '',
+    age: row.age === null ? null : Number(row.age),
+    barangay: row.barangay || '',
+    city: row.city || '',
+    goal: row.goal || '',
+    status: row.status,
+    joinedAt: row.created_at,
+    lastLoginAt: row.last_login_at,
+    // Topics a specialist accepted them for and not certified yet, and certificates.
+    ongoing: Number(row.ongoing),
+    completed: Number(row.certified),
+  }));
 
   // ---- filter choices
   const phaseRows = await q(`SELECT lm.id, lm.title, lm.phase FROM learning_modules lm
@@ -765,6 +793,7 @@ async function getReport(req, res) {
         certificates,
       },
       completionTable,
+      roster,
     },
   });
 }

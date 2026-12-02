@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import AppLayout from '../../components/layout/AppLayout';
 import { headerPrimaryClass } from '../../components/layout/PageHeader';
@@ -122,19 +123,83 @@ function shortDate(value) {
   return value ? new Date(value).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 }
 
-// One tab's section; the hidden ones still print.
-function Section({ title, subtitle, actions, hidden, children }) {
+// Printing one part of the report (a tab, or one table): the page's print
+// target, the heading for the paper copy, and whether a block is that copy
+// (then its tables show every row).
+const PrintTarget = createContext({ target: null, print: () => {}, heading: null });
+const InPrintCopy = createContext(false);
+
+function PrintButton({ id, children = 'Print' }) {
+  const { print } = useContext(PrintTarget);
   return (
-    <section className={`${hidden ? 'hidden print:block' : ''} break-inside-avoid-page rounded-2xl border border-stone-200 bg-white p-5 print:mt-6 print:rounded-none print:border-0 print:p-0`}>
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 print:hidden">{actions}</div>
-      </div>
+    <button type="button" onClick={() => print(id)} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50 print:hidden">
       {children}
-    </section>
+    </button>
+  );
+}
+
+// Renders its children in place, and, while it's the print target, a copy of
+// them on their own sheet (with the report heading) that is all that prints.
+function Printable({ id, title, children }) {
+  const { target, heading } = useContext(PrintTarget);
+  return (
+    <>
+      {children}
+      {target === id && createPortal(
+        <div className="print-sheet text-slate-900">
+          <div className="mb-4">
+            <p className="text-xs font-semibold uppercase tracking-wider">iELEVATE · ELEVATE Program, CTU-Tuburan</p>
+            <h1 className="text-2xl font-extrabold">{title}</h1>
+            <p className="text-sm">{heading}</p>
+          </div>
+          <InPrintCopy.Provider value>{children}</InPrintCopy.Provider>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+// One table or block with its own heading, Print button and optional actions (CSV).
+function PrintBlock({ id, title, note, actions, className = 'mt-6', children }) {
+  const inCopy = useContext(InPrintCopy);
+  return (
+    <Printable id={id} title={title}>
+      <div className={inCopy ? '' : className}>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className={inCopy ? 'sr-only' : 'text-sm font-semibold text-slate-800'}>{title}</h3>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {actions}
+            <PrintButton id={id} />
+          </div>
+        </div>
+        {note && <p className="mb-2 text-xs text-slate-500">{note}</p>}
+        {children}
+      </div>
+    </Printable>
+  );
+}
+
+// One tab's section; the hidden ones still print with "Print / Save as PDF",
+// and its Print button prints just this tab.
+function Section({ id, title, subtitle, actions, hidden, children }) {
+  const inCopy = useContext(InPrintCopy);
+  return (
+    <Printable id={id} title={title}>
+      <section className={`${hidden && !inCopy ? 'hidden print:block' : ''} break-inside-avoid-page rounded-2xl border border-stone-200 bg-white p-5 print:mt-6 print:rounded-none print:border-0 print:p-0`}>
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className={inCopy ? 'sr-only' : 'text-lg font-bold text-slate-900'}>{title}</h2>
+            {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 print:hidden">
+            {actions}
+            <PrintButton id={id}>Print this tab</PrintButton>
+          </div>
+        </div>
+        {children}
+      </section>
+    </Printable>
   );
 }
 
@@ -142,10 +207,12 @@ function CsvButton({ onClick, children = 'Download CSV' }) {
   return <button type="button" onClick={onClick} className="rounded-lg border border-brand-600 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">{children}</button>;
 }
 
-// A table that shows the first rows, with "Show all" (printing prints what's shown).
+// A table that shows the first rows, with "Show all". "Print / Save as PDF"
+// prints what's shown; printing the table itself prints every row.
 function ReportTable({ columns, rows, limit = 15, emptyText = 'Nothing in this period.' }) {
   const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, limit);
+  const inCopy = useContext(InPrintCopy);
+  const shown = all || inCopy ? rows : rows.slice(0, limit);
   return (
     <div>
       <div className="overflow-x-auto">
@@ -283,6 +350,30 @@ export default function AdminReports() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [printTarget, setPrintTarget] = useState(null); // the one part being printed
+
+  // Printing one part: its copy renders, the page hides on paper (index.css),
+  // the print dialog opens, and afterwards everything is back.
+  useEffect(() => {
+    if (!printTarget) return undefined;
+    document.body.classList.add('printing-one');
+    const done = () => {
+      document.body.classList.remove('printing-one');
+      setPrintTarget(null);
+    };
+    // Some mobile browsers skip 'afterprint'; the print media query ending also means done.
+    const printMedia = window.matchMedia?.('print');
+    const onMediaChange = (event) => { if (!event.matches) done(); };
+    window.addEventListener('afterprint', done, { once: true });
+    printMedia?.addEventListener?.('change', onMediaChange);
+    const timer = window.setTimeout(() => window.print(), 50);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', done);
+      printMedia?.removeEventListener?.('change', onMediaChange);
+      document.body.classList.remove('printing-one');
+    };
+  }, [printTarget]);
 
   const askedTab = TAB_MOVED[searchParams.get('tab')] || searchParams.get('tab');
   const tab = TABS.some((item) => item.value === askedTab) ? askedTab : '';
@@ -339,7 +430,7 @@ export default function AdminReports() {
         title="Reports"
         meta={`${longDate(range.from)} to ${longDate(range.to)}${filterSummary ? ` · ${filterSummary}` : ''}`}
         tabs={<HeaderTabs label="Report" value={tab} onChange={(value) => setParams({ tab: value })} tabs={TABS.map((item) => ({ ...item, count: tabCounts[item.value] }))} />}
-        actions={<button type="button" onClick={() => window.print()} disabled={!report} className={headerPrimaryClass}>Print / Save as PDF</button>}
+        actions={<button type="button" onClick={() => window.print()} disabled={!report} title="Prints every tab. To print one tab or table, use its Print button." className={headerPrimaryClass}>Print / Save as PDF</button>}
       >
         <label className={labelClass}>
           Period
@@ -384,8 +475,15 @@ export default function AdminReports() {
       {!report && loading && <p className="text-sm text-slate-500">Building the report…</p>}
 
       {report && (
+        <PrintTarget.Provider value={{
+          target: printTarget,
+          print: setPrintTarget,
+          heading: `${longDate(range.from)} to ${longDate(range.to)} · ${filterSummary || 'All beneficiaries and topics'} · Generated ${new Date().toLocaleString()}`,
+        }}
+        >
         <div className={loading ? 'opacity-60 transition-opacity' : ''}>
           <Section
+            id="participation"
             hidden={tab !== ''}
             title="Participation"
             subtitle="How actively beneficiaries and specialists took part in this period."
@@ -439,8 +537,7 @@ export default function AdminReports() {
             {['beneficiary', 'specialist'].map((role) => {
               const rows = report.participation.people.filter((row) => row.role === role);
               return (
-                <div key={role}>
-                  <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">{role === 'beneficiary' ? 'Beneficiaries' : 'Specialists'} who took part ({rows.length})</h3>
+                <PrintBlock key={role} id={`took-part-${role}`} title={`${role === 'beneficiary' ? 'Beneficiaries' : 'Specialists'} who took part (${rows.length})`}>
                   <ReportTable
                     rows={rows.map((row) => ({ ...row, key: row.id }))}
                     emptyText={`No ${role} took part in this period.`}
@@ -452,9 +549,52 @@ export default function AdminReports() {
                       { label: 'Last active', render: (row) => shortDate(row.lastActiveAt) },
                     ].filter(Boolean)}
                   />
-                </div>
+                </PrintBlock>
               );
             })}
+            <PrintBlock
+              id="all-beneficiaries"
+              title={`All beneficiaries (${report.roster.length})`}
+              note="Everyone registered as a beneficiary, whatever the period or filters, with their topics as of today."
+              actions={(
+                <CsvButton onClick={() => downloadCsv(`ielevate-all-beneficiaries-${iso(new Date())}.csv`, report.roster, [
+                  { label: 'Name', value: (row) => row.name },
+                  { label: 'Barangay', value: (row) => row.barangay },
+                  { label: 'City', value: (row) => row.city },
+                  { label: 'Sex', value: (row) => SEX_LABELS[row.sex] || '' },
+                  { label: 'Age', value: (row) => row.age ?? '' },
+                  { label: 'Email', value: (row) => row.email },
+                  { label: 'Mobile', value: (row) => row.mobile },
+                  { label: 'Main goal', value: (row) => row.goal },
+                  { label: 'Topics in progress', value: (row) => row.ongoing },
+                  { label: 'Topics completed', value: (row) => row.completed },
+                  { label: 'Status', value: (row) => row.status },
+                  { label: 'Joined', value: (row) => csvDate(row.joinedAt) },
+                  { label: 'Last login', value: (row) => csvDate(row.lastLoginAt) },
+                ])}
+                />
+              )}
+            >
+              <ReportTable
+                rows={report.roster.map((row) => ({ ...row, key: row.id }))}
+                emptyText="No beneficiaries yet."
+                columns={[
+                  {
+                    label: 'Name',
+                    render: (row) => (
+                      <>
+                        <p className="font-medium text-slate-900">{row.name}{row.status === 'suspended' && <span className="ml-1.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">Suspended</span>}</p>
+                        <p className="text-xs text-slate-500">{[row.barangay && `Brgy. ${row.barangay}`, row.city].filter(Boolean).join(', ') || '—'}</p>
+                      </>
+                    ),
+                  },
+                  { label: 'Sex · Age', render: (row) => <span className="whitespace-nowrap text-slate-600">{[SEX_LABELS[row.sex], row.age].filter(Boolean).join(' · ') || '—'}</span> },
+                  { label: 'Contact', render: (row) => <><p className="text-slate-700">{row.mobile || '—'}</p><p className="break-all text-xs text-slate-500">{row.email}</p></> },
+                  { label: 'Topics', render: (row) => <span className="whitespace-nowrap text-slate-600">{row.ongoing} in progress · {row.completed} completed</span> },
+                  { label: 'Joined', render: (row) => <span className="whitespace-nowrap">{shortDate(row.joinedAt)}</span> },
+                ]}
+              />
+            </PrintBlock>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <Breakdown title="Beneficiaries by sex" counts={report.participation.demographics.sex} labels={SEX_LABELS} />
               <Breakdown title="Beneficiaries by age group" counts={report.participation.demographics.age} order={AGE_ORDER} />
@@ -466,6 +606,7 @@ export default function AdminReports() {
           </Section>
 
           <Section
+            id="progress"
             hidden={tab !== 'progress'}
             title="Progress"
             subtitle="Where beneficiaries stand on their topics today and who needs attention (any date), then what happened in this period."
@@ -505,18 +646,19 @@ export default function AdminReports() {
             <h3 className="text-sm font-semibold text-slate-800">Where beneficiaries stand today</h3>
             <p className="mb-2 text-xs text-slate-500">Counted per topic: a beneficiary on two topics counts in two cards (or twice in one).</p>
             <Stats items={STEP_CARDS.map((step) => ({ ...step, value: report.progress.steps[step.key] }))} />
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Needs attention ({report.progress.attention.length})</h3>
-            <ReportTable
-              rows={report.progress.attention.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
-              limit={10}
-              emptyText="No one needs attention right now."
-              columns={[
-                { label: 'Beneficiary', render: (row) => row.learner },
-                { label: 'Topic', render: (row) => row.topic },
-                { label: 'Why', render: (row) => <span className="text-amber-800">{attentionText(row)}</span> },
-              ]}
-            />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Completion per topic</h3>
+            <PrintBlock id="attention" title={`Needs attention (${report.progress.attention.length})`} className="">
+              <ReportTable
+                rows={report.progress.attention.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
+                limit={10}
+                emptyText="No one needs attention right now."
+                columns={[
+                  { label: 'Beneficiary', render: (row) => row.learner },
+                  { label: 'Topic', render: (row) => row.topic },
+                  { label: 'Why', render: (row) => <span className="text-amber-800">{attentionText(row)}</span> },
+                ]}
+              />
+            </PrintBlock>
+            <PrintBlock id="completion-per-topic" title="Completion per topic">
             {report.progress.completionByTopic.length ? (
               <ul className="space-y-2">
                 {report.progress.completionByTopic.map((row) => (
@@ -530,26 +672,33 @@ export default function AdminReports() {
                 ))}
               </ul>
             ) : <p className="text-sm text-slate-500">No beneficiary has been accepted on a topic yet.</p>}
-            <h3 className="mt-6 text-sm font-semibold text-slate-800">Completion table</h3>
-            <p className="mb-2 text-xs text-slate-500">Every beneficiary and the modules they’ve completed (received the certificate), as of today. The period doesn’t change it; the phase and topic filters choose the modules.</p>
-            <CompletionTable table={report.completionTable} />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Each beneficiary and topic in this period</h3>
-            <ReportTable
-              rows={report.progress.learners.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
-              emptyText="No beneficiary did anything with a topic in this period."
-              columns={[
-                { label: 'Beneficiary', render: (row) => row.learner },
-                { label: 'Topic', render: (row) => row.topic },
-                { label: 'Specialist', render: (row) => row.specialist || '—' },
-                { label: 'Stage', render: (row) => STAGE_LABELS[row.stage] },
-                { label: 'In this period', render: (row) => <span className="text-xs text-slate-600">{periodText(row.period)}</span> },
-                { label: 'Face-to-face', align: 'right', render: (row) => (row.faceToFaceHours ? `${row.faceToFaceHours} h` : '—') },
-                { label: 'Topic test', align: 'right', render: (row) => (row.preTest ? `${row.preTest.score}/${row.preTest.total} → ${row.postTest ? `${row.postTest.score}/${row.postTest.total}` : '—'}` : '—') },
-              ]}
-            />
+            </PrintBlock>
+            <PrintBlock
+              id="completion-table"
+              title="Completion table"
+              note="Every beneficiary and the modules they’ve completed (received the certificate), as of today. The period doesn’t change it; the phase and topic filters choose the modules."
+            >
+              <CompletionTable table={report.completionTable} />
+            </PrintBlock>
+            <PrintBlock id="each-beneficiary-topic" title="Each beneficiary and topic in this period">
+              <ReportTable
+                rows={report.progress.learners.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
+                emptyText="No beneficiary did anything with a topic in this period."
+                columns={[
+                  { label: 'Beneficiary', render: (row) => row.learner },
+                  { label: 'Topic', render: (row) => row.topic },
+                  { label: 'Specialist', render: (row) => row.specialist || '—' },
+                  { label: 'Stage', render: (row) => STAGE_LABELS[row.stage] },
+                  { label: 'In this period', render: (row) => <span className="text-xs text-slate-600">{periodText(row.period)}</span> },
+                  { label: 'Face-to-face', align: 'right', render: (row) => (row.faceToFaceHours ? `${row.faceToFaceHours} h` : '—') },
+                  { label: 'Topic test', align: 'right', render: (row) => (row.preTest ? `${row.preTest.score}/${row.preTest.total} → ${row.postTest ? `${row.postTest.score}/${row.postTest.total}` : '—'}` : '—') },
+                ]}
+              />
+            </PrintBlock>
           </Section>
 
           <Section
+            id="tests"
             hidden={tab !== 'tests'}
             title="Pre-test and post-test"
             subtitle="Topic tests taken in this period, as % correct. “Took both” compares each post-test with the same beneficiary’s pre-test."
@@ -579,22 +728,24 @@ export default function AdminReports() {
               { label: 'Improved', value: tests.both ? `${tests.improved} of ${tests.both}` : '—', note: 'scored higher on the post-test' },
             ]}
             />
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">By topic</h3>
-            <ReportTable
-              rows={tests.byTopic.map((row) => ({ ...row, key: row.moduleId }))}
-              emptyText="No topic tests were taken in this period."
-              columns={[
-                { label: 'Topic', render: (row) => <><p className="text-slate-900">{row.title}</p><p className="text-xs text-slate-500">{row.phase}</p></> },
-                { label: 'Pre-tests', align: 'right', render: (row) => row.preTaken },
-                { label: 'Avg pre-test', align: 'right', render: (row) => percent(row.preAverage) },
-                { label: 'Post-tests', align: 'right', render: (row) => row.postTaken },
-                { label: 'Avg post-test', align: 'right', render: (row) => percent(row.postAverage) },
-                { label: 'Took both: pre → post', align: 'right', render: (row) => (row.both ? <><span className="font-semibold">{percent(row.bothPreAverage)} → {percent(row.bothPostAverage)}</span><span className="block text-xs text-slate-500">{row.both} took both · {row.improved} improved</span></> : '—') },
-              ]}
-            />
+            <PrintBlock id="tests-by-topic" title="Tests by topic" className="">
+              <ReportTable
+                rows={tests.byTopic.map((row) => ({ ...row, key: row.moduleId }))}
+                emptyText="No topic tests were taken in this period."
+                columns={[
+                  { label: 'Topic', render: (row) => <><p className="text-slate-900">{row.title}</p><p className="text-xs text-slate-500">{row.phase}</p></> },
+                  { label: 'Pre-tests', align: 'right', render: (row) => row.preTaken },
+                  { label: 'Avg pre-test', align: 'right', render: (row) => percent(row.preAverage) },
+                  { label: 'Post-tests', align: 'right', render: (row) => row.postTaken },
+                  { label: 'Avg post-test', align: 'right', render: (row) => percent(row.postAverage) },
+                  { label: 'Took both: pre → post', align: 'right', render: (row) => (row.both ? <><span className="font-semibold">{percent(row.bothPreAverage)} → {percent(row.bothPostAverage)}</span><span className="block text-xs text-slate-500">{row.both} took both · {row.improved} improved</span></> : '—') },
+                ]}
+              />
+            </PrintBlock>
           </Section>
 
           <Section
+            id="completed"
             hidden={tab !== 'completed'}
             title="Completed engagements"
             subtitle="Finished work in this period."
@@ -637,45 +788,49 @@ export default function AdminReports() {
               unit={report.completed.trend.unit}
               totals={{ certificates: summary.certificates, sessions: summary.onlineSessions, faceToFace: summary.faceToFaceHeld }}
             />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">By topic</h3>
-            <ReportTable
-              rows={report.completed.byTopic.map((row) => ({ ...row, key: row.moduleId }))}
-              columns={[
-                { label: 'Topic', render: (row) => row.title },
-                { label: 'Completed', align: 'right', render: (row) => row.certificates },
-                { label: 'Answers', align: 'right', render: (row) => row.answers },
-                { label: 'Online sessions', align: 'right', render: (row) => row.sessions },
-                { label: 'Face-to-face', align: 'right', render: (row) => row.faceToFace },
-                { label: 'Avg days', align: 'right', render: (row) => (row.averageDays === null ? '—' : row.averageDays) },
-              ]}
-            />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">By specialist</h3>
-            <ReportTable
-              rows={report.completed.bySpecialist.map((row) => ({ ...row, key: row.id }))}
-              columns={[
-                { label: 'Specialist', render: (row) => row.name },
-                { label: 'Accepted', align: 'right', render: (row) => row.accepted },
-                { label: 'Certificates', align: 'right', render: (row) => row.certificates },
-                { label: 'Online sessions', align: 'right', render: (row) => row.sessions },
-                { label: 'Face-to-face', align: 'right', render: (row) => row.faceToFace },
-                { label: 'Avg days', align: 'right', render: (row) => (row.averageDays === null ? '—' : row.averageDays) },
-              ]}
-            />
-            <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Certificates issued</h3>
-            <ReportTable
-              rows={report.completed.certificates.map((row, index) => ({ ...row, key: index }))}
-              columns={[
-                { label: 'Issued', render: (row) => <span className="whitespace-nowrap">{shortDate(row.issuedAt)}</span> },
-                { label: 'Beneficiary', render: (row) => row.learner },
-                { label: 'Topic', render: (row) => row.topic },
-                { label: 'Specialist', render: (row) => row.specialist || '—' },
-                { label: 'Days from acceptance', align: 'right', render: (row) => (row.daysToComplete === null ? '—' : row.daysToComplete) },
-              ]}
-            />
+            <PrintBlock id="completed-by-topic" title="Completed by topic">
+              <ReportTable
+                rows={report.completed.byTopic.map((row) => ({ ...row, key: row.moduleId }))}
+                columns={[
+                  { label: 'Topic', render: (row) => row.title },
+                  { label: 'Completed', align: 'right', render: (row) => row.certificates },
+                  { label: 'Answers', align: 'right', render: (row) => row.answers },
+                  { label: 'Online sessions', align: 'right', render: (row) => row.sessions },
+                  { label: 'Face-to-face', align: 'right', render: (row) => row.faceToFace },
+                  { label: 'Avg days', align: 'right', render: (row) => (row.averageDays === null ? '—' : row.averageDays) },
+                ]}
+              />
+            </PrintBlock>
+            <PrintBlock id="completed-by-specialist" title="Completed by specialist">
+              <ReportTable
+                rows={report.completed.bySpecialist.map((row) => ({ ...row, key: row.id }))}
+                columns={[
+                  { label: 'Specialist', render: (row) => row.name },
+                  { label: 'Accepted', align: 'right', render: (row) => row.accepted },
+                  { label: 'Certificates', align: 'right', render: (row) => row.certificates },
+                  { label: 'Online sessions', align: 'right', render: (row) => row.sessions },
+                  { label: 'Face-to-face', align: 'right', render: (row) => row.faceToFace },
+                  { label: 'Avg days', align: 'right', render: (row) => (row.averageDays === null ? '—' : row.averageDays) },
+                ]}
+              />
+            </PrintBlock>
+            <PrintBlock id="certificates-issued" title="Certificates issued">
+              <ReportTable
+                rows={report.completed.certificates.map((row, index) => ({ ...row, key: index }))}
+                columns={[
+                  { label: 'Issued', render: (row) => <span className="whitespace-nowrap">{shortDate(row.issuedAt)}</span> },
+                  { label: 'Beneficiary', render: (row) => row.learner },
+                  { label: 'Topic', render: (row) => row.topic },
+                  { label: 'Specialist', render: (row) => row.specialist || '—' },
+                  { label: 'Days from acceptance', align: 'right', render: (row) => (row.daysToComplete === null ? '—' : row.daysToComplete) },
+                ]}
+              />
+            </PrintBlock>
             <p className="mt-3 text-xs text-slate-500">“Avg days” is the average time from the specialist accepting the beneficiary to issuing the certificate. An online session is one module opened, pre-test, activity answer or post-test; face-to-face sessions are booked one-on-one or posted by a specialist for anyone who needs the topic.</p>
           </Section>
 
         </div>
+        </PrintTarget.Provider>
       )}
     </AppLayout>
   );
