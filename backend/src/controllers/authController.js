@@ -90,14 +90,20 @@ async function refresh(req, res) {
   if (!refreshToken) {
     return res.status(400).json({ success: false, message: 'refreshToken is required' });
   }
+  let decoded;
   try {
-    const decoded = verifyRefreshToken(refreshToken);
-    const payload = { id: decoded.id, uuid: decoded.uuid, role: decoded.role };
-    const accessToken = signAccessToken(payload);
-    res.json({ success: true, data: { accessToken } });
+    decoded = verifyRefreshToken(refreshToken);
   } catch (err) {
-    res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
+    return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
   }
+  // A suspended or deleted account stops here instead of staying signed in for days.
+  const [[account]] = await pool.query('SELECT status, role FROM users WHERE id = ?', [decoded.id]);
+  if (!account || account.status !== 'active') {
+    return res.status(401).json({ success: false, message: 'This account can no longer sign in.' });
+  }
+  const payload = { id: decoded.id, uuid: decoded.uuid, role: account.role };
+  const accessToken = signAccessToken(payload);
+  res.json({ success: true, data: { accessToken } });
 }
 
 module.exports = { register, login, refresh };

@@ -3,7 +3,7 @@ const { pool } = require('../config/db');
 // The admin's overview: the program's numbers, how far beneficiaries got,
 // the pre/post-test gains and the latest activity.
 
-const PEOPLE = "role NOT IN ('admin', 'moderator')";
+const PEOPLE = "role NOT IN ('admin', 'moderator') AND status <> 'deleted'";
 // Activity worth showing on the overview (logins and messages are too many).
 const QUIET_ACTIONS = ['login', 'message_sent'];
 

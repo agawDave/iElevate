@@ -31,6 +31,8 @@ CREATE TABLE `users` (
   `role` enum('user','admin','moderator') NOT NULL DEFAULT 'user',
   `user_type` enum('specialist','beneficiary') NOT NULL DEFAULT 'beneficiary',
   `status` enum('active','suspended','deleted') NOT NULL DEFAULT 'active',
+  `deleted_email` varchar(190) DEFAULT NULL,
+  `deleted_at` datetime DEFAULT NULL,
   `email_verified_at` datetime DEFAULT NULL,
   `wallet_address` varchar(42) DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,

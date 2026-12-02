@@ -15,6 +15,7 @@ import {
   STATUS_FILTER,
   StatusBadge,
   clearButtonClass,
+  formatDate,
   useDirectory,
 } from '../../components/admin/Directory';
 
@@ -35,14 +36,12 @@ export default function AdminUsers() {
   const filtered = Object.keys(params).some((key) => !['sort', 'page', 'type'].includes(key));
   const actionButton = 'rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50';
 
-  async function setStatus(account, status) {
-    const verb = { suspended: 'Suspend', active: 'Activate' }[status];
-    if (status !== 'active' && !await confirm({ title: `${verb} ${account.full_name}?`, message: 'They won’t be able to sign in until an admin activates them again.', confirmLabel: verb, danger: true })) return;
+  async function run(account, request, fallbackNotice) {
     setBusyId(account.id);
     setNotice('');
     try {
-      await axiosClient.patch(`/admin/users/${account.id}/status`, { status });
-      setNotice(`${account.full_name} is now ${status}.`);
+      const response = await request();
+      setNotice(response.data?.message || fallbackNotice);
       reload();
     } catch (requestError) {
       setNotice(requestError.response?.data?.message || 'Unable to update this account.');
@@ -51,11 +50,47 @@ export default function AdminUsers() {
     }
   }
 
+  async function setStatus(account, status) {
+    const verb = { suspended: 'Suspend', active: 'Activate' }[status];
+    if (status !== 'active' && !await confirm({ title: `${verb} ${account.full_name}?`, message: 'They won’t be able to sign in until an admin activates them again.', confirmLabel: verb, danger: true })) return;
+    run(account, () => axiosClient.patch(`/admin/users/${account.id}/status`, { status }), `${account.full_name} is now ${status}.`);
+  }
+
+  async function deleteAccount(account) {
+    const specialistNote = account.user_type === 'specialist' && account.role === 'user'
+      ? ' Their applicants and current learners go back to choosing another specialist.'
+      : '';
+    if (!await confirm({
+      title: `Delete ${account.full_name}?`,
+      message: `They can’t sign in and won’t appear in lists, matching or upcoming sessions, and ${account.email} can be used to sign up again. Their certificates, past sessions and test results stay in the reports.${specialistNote} You can restore the account from the Deleted filter.`,
+      confirmLabel: 'Delete account',
+      danger: true,
+    })) return;
+    run(account, () => axiosClient.delete(`/admin/users/${account.id}`), `${account.full_name}'s account was deleted.`);
+  }
+
+  async function restoreAccount(account) {
+    if (!await confirm({ title: `Restore ${account.full_name}?`, message: `They can sign in again with ${account.email}. Sessions cancelled when the account was deleted stay cancelled.`, confirmLabel: 'Restore' })) return;
+    run(account, () => axiosClient.post(`/admin/users/${account.id}/restore`), `${account.full_name}'s account was restored.`);
+  }
+
   const columns = [
     { key: 'name', label: 'Account', render: (row) => <PersonCell name={row.full_name} detail={row.email} avatar={row.avatar_url} note={String(row.id) === String(user?.id) ? '(you)' : ''} /> },
     { key: 'type', label: 'Type', render: accountType },
     // Only problems get a colored badge; "Active" stays quiet.
-    { key: 'status', label: 'Status', render: (row) => (row.status === 'active' ? <span className="text-xs text-slate-500">Active</span> : <StatusBadge status={row.status} />) },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (row) => {
+        if (row.status === 'active') return <span className="text-xs text-slate-500">Active</span>;
+        return (
+          <>
+            <StatusBadge status={row.status} />
+            {row.status === 'deleted' && row.deleted_at && <span className="mt-0.5 block whitespace-nowrap text-xs text-slate-500">{formatDate(row.deleted_at)}</span>}
+          </>
+        );
+      },
+    },
     { key: 'joined', label: 'Joined', render: (row) => <DateCell value={row.created_at} /> },
     { key: 'last', label: 'Last login', render: (row) => <DateCell value={row.last_login_at} /> },
     {
@@ -64,9 +99,10 @@ export default function AdminUsers() {
       align: 'right',
       render: (row) => (String(row.id) === String(user?.id) ? <span className="text-xs text-slate-400">—</span> : (
         <span className="inline-flex flex-wrap justify-end gap-2">
-          {row.status === 'active'
-            ? <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'suspended')} className={`${actionButton} border-amber-300 text-amber-800 hover:bg-amber-50`}>Suspend</button>
-            : <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'active')} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Activate</button>}
+          {row.status === 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => restoreAccount(row)} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Restore</button>}
+          {row.status === 'active' && <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'suspended')} className={`${actionButton} border-amber-300 text-amber-800 hover:bg-amber-50`}>Suspend</button>}
+          {row.status === 'suspended' && <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'active')} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Activate</button>}
+          {row.status !== 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => deleteAccount(row)} className={`${actionButton} border-red-300 text-red-700 hover:bg-red-50`}>Delete</button>}
         </span>
       )),
     },

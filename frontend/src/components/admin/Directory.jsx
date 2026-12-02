@@ -333,4 +333,5 @@ export const STATUS_FILTER = [
   { value: '', label: 'Any status' },
   { value: 'active', label: 'Active' },
   { value: 'suspended', label: 'Suspended' },
+  { value: 'deleted', label: 'Deleted' },
 ];

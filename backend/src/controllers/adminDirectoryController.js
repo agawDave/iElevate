@@ -83,6 +83,8 @@ async function listBeneficiaries(req, res) {
   if (USER_STATUSES.includes(req.query.status)) {
     where.push('u.status = ?');
     params.push(req.query.status);
+  } else {
+    where.push("u.status <> 'deleted'"); // shown only with the Deleted filter
   }
   if (['female', 'male', 'prefer_not_to_say'].includes(req.query.sex)) {
     where.push('u.sex = ?');
@@ -112,7 +114,7 @@ async function listBeneficiaries(req, res) {
     params
   );
   const [rows] = await pool.query(
-    `SELECT u.id, u.full_name, u.email, u.avatar_url, u.status, u.sex, u.age,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.age,
             u.city, u.province, c.barangay, u.created_at, u.last_login_at,
             (SELECT COUNT(*) FROM elevate_module_assignments a
              WHERE a.beneficiary_id = u.id AND a.assignment_status = 'assigned') AS topics_matched,
@@ -153,7 +155,7 @@ async function listBeneficiaries(req, res) {
 
 async function getBeneficiary(req, res) {
   const [users] = await pool.query(
-    `SELECT u.id, u.full_name, u.email, u.avatar_url, u.status, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
             u.civil_status, u.work_status, u.mobile_number, u.school_or_org,
             u.country, u.region_code, u.state_region, u.province, u.city, c.barangay,
             c.learning_modes, c.availability, c.device_access, c.internet_access,
@@ -220,6 +222,8 @@ async function listSpecialists(req, res) {
   if (USER_STATUSES.includes(req.query.status)) {
     where.push('u.status = ?');
     params.push(req.query.status);
+  } else {
+    where.push("u.status <> 'deleted'"); // shown only with the Deleted filter
   }
   if (/^\d+$/.test(String(req.query.topicId || ''))) {
     where.push(`EXISTS (SELECT 1 FROM user_skills ts
@@ -240,7 +244,7 @@ async function listSpecialists(req, res) {
 
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM users u WHERE ${whereSql}`, params);
   const [rows] = await pool.query(
-    `SELECT u.id, u.full_name, u.email, u.avatar_url, u.status, u.city, u.province, u.created_at, u.last_login_at,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.city, u.province, u.created_at, u.last_login_at,
             (SELECT GROUP_CONCAT(lm.title ORDER BY lm.sort_order SEPARATOR ', ')
              FROM user_skills us
              JOIN module_skills ms ON ms.skill_id = us.skill_id AND ms.is_primary = 1
@@ -277,7 +281,7 @@ async function listSpecialists(req, res) {
 
 async function getSpecialist(req, res) {
   const [users] = await pool.query(
-    `SELECT u.id, u.full_name, u.email, u.avatar_url, u.status, u.sex, u.mobile_number, u.school_or_org,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.mobile_number, u.school_or_org,
             u.country, u.province, u.city, c.barangay, c.learning_modes, c.availability,
             u.created_at, u.last_login_at
      FROM users u
@@ -333,12 +337,14 @@ async function listUsers(req, res) {
   const params = [];
   const like = searchTerm(req.query);
   if (like) {
-    where.push('(full_name LIKE ? OR email LIKE ?)');
-    params.push(like, like);
+    where.push('(full_name LIKE ? OR email LIKE ? OR deleted_email LIKE ?)');
+    params.push(like, like, like);
   }
   if (USER_STATUSES.includes(req.query.status)) {
     where.push('status = ?');
     params.push(req.query.status);
+  } else {
+    where.push("status <> 'deleted'"); // shown only with the Deleted filter
   }
   const tabWhere = where.join(' AND ');
   const tabParams = [...params];
@@ -351,7 +357,7 @@ async function listUsers(req, res) {
   const whereSql = where.join(' AND ');
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM users WHERE ${whereSql}`, params);
   const [rows] = await pool.query(
-    `SELECT id, full_name, email, avatar_url, role, user_type, status, created_at, last_login_at
+    `SELECT id, full_name, COALESCE(deleted_email, email) AS email, avatar_url, role, user_type, status, deleted_at, created_at, last_login_at
      FROM users WHERE ${whereSql}
      ORDER BY ${USER_SORTS[req.query.sort] || USER_SORTS.newest}
      LIMIT ? OFFSET ?`,
@@ -378,9 +384,9 @@ const UNREAD_FROM_TYPE = (type) => `(SELECT COUNT(*) FROM messages m
 async function navCounts(req, res) {
   const [[row]] = await pool.query(
     `SELECT
-       (SELECT COUNT(*) FROM users WHERE user_type = 'beneficiary' AND role = 'user') AS beneficiaries,
-       (SELECT COUNT(*) FROM users WHERE user_type = 'specialist' AND role = 'user') AS specialists,
-       (SELECT COUNT(*) FROM users) AS users,
+       (SELECT COUNT(*) FROM users WHERE user_type = 'beneficiary' AND role = 'user' AND status <> 'deleted') AS beneficiaries,
+       (SELECT COUNT(*) FROM users WHERE user_type = 'specialist' AND role = 'user' AND status <> 'deleted') AS specialists,
+       (SELECT COUNT(*) FROM users WHERE status <> 'deleted') AS users,
        (SELECT COUNT(*) FROM specialist_modules WHERE status = 'pending') AS pending_modules,
        (SELECT COUNT(*) FROM learning_modules WHERE is_elevate_program = 1 AND approval_status = 'approved' AND is_hidden = 0) AS design_modules,
        (SELECT COUNT(*) FROM elevate_module_assignments WHERE assignment_status = 'waiting') AS waiting_topics,

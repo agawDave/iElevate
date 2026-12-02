@@ -2,6 +2,8 @@ const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/authMiddleware');
 const {
   updateUserStatus,
+  deleteUser,
+  restoreUser,
   analytics,
 } = require('../controllers/adminController');
 const { listActivity, getReport } = require('../controllers/reportController');
@@ -50,6 +52,8 @@ router.get('/specialists', listSpecialists);
 router.get('/specialists/:id', getSpecialist);
 router.get('/users', listUsers);
 router.patch('/users/:userId/status', updateUserStatus);
+router.delete('/users/:userId', deleteUser);
+router.post('/users/:userId/restore', restoreUser);
 router.post('/users/:userId/chat', openAdminChat);
 
 // Training design: the ELEVATE phases (each with its year) and their modules, managed by the project leader.
