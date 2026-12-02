@@ -50,8 +50,12 @@ export function AuthProvider({ children }) {
     await refreshProfile();
   }
 
+  // Only the sign-in is removed. Per-person markers (announcements seen, a
+  // completion closed) stay, so signing back in doesn't bring them back.
   function logout() {
-    localStorage.clear();
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('user');
     setUser(null);
   }
 
