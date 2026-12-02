@@ -272,8 +272,9 @@ const TABS = [
   { value: 'progress', label: 'Progress' },
   { value: 'tests', label: 'Pre/Post tests' },
   { value: 'completed', label: 'Completed' },
-  { value: 'completion', label: 'Completion table' },
 ];
+// Old links to tabs that were folded into another one.
+const TAB_MOVED = { completion: 'progress' };
 
 // Tracking and reporting: participation, progress, topic tests and completed
 // engagements for a period, with filters, charts, tables, CSV downloads and printing.
@@ -283,7 +284,8 @@ export default function AdminReports() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const tab = TABS.some((item) => item.value === searchParams.get('tab')) ? searchParams.get('tab') : '';
+  const askedTab = TAB_MOVED[searchParams.get('tab')] || searchParams.get('tab');
+  const tab = TABS.some((item) => item.value === askedTab) ? askedTab : '';
   const preset = PRESETS.some((item) => item.key === searchParams.get('range')) ? searchParams.get('range') : '30d';
   const range = preset === 'custom'
     ? { from: searchParams.get('from') || presetRange('30d').from, to: searchParams.get('to') || presetRange('30d').to }
@@ -328,7 +330,6 @@ export default function AdminReports() {
     progress: report.progress.learners.length,
     tests: tests.preTaken + tests.postTaken,
     completed: summary.certificates,
-    completion: report.completionTable.beneficiaries.length,
   } : {};
 
   return (
@@ -469,6 +470,7 @@ export default function AdminReports() {
             title="Progress"
             subtitle="Where beneficiaries stand on their topics today and who needs attention (any date), then what happened in this period."
             actions={(
+              <>
               <CsvButton onClick={() => downloadCsv(`${fileStem}-progress.csv`, report.progress.learners, [
                 { label: 'Beneficiary', value: (row) => row.learner },
                 { label: 'Topic', value: (row) => row.topic },
@@ -486,7 +488,18 @@ export default function AdminReports() {
                 { label: 'Accepted', value: (row) => csvDate(row.acceptedAt) },
                 { label: 'Completed', value: (row) => csvDate(row.completedAt) },
               ])}
-              />
+              >
+                Progress CSV
+              </CsvButton>
+              <CsvButton onClick={() => downloadCsv(`ielevate-completion-table-${iso(new Date())}.csv`, report.completionTable.beneficiaries, [
+                { label: 'Beneficiary', value: (row) => row.name },
+                ...report.completionTable.modules.map((module) => ({ label: module.title, value: (row) => (row.completed[module.id] ? 'Completed' : '') })),
+                { label: 'Total completed', value: (row) => report.completionTable.modules.filter((module) => row.completed[module.id]).length },
+              ])}
+              >
+                Completion table CSV
+              </CsvButton>
+              </>
             )}
           >
             <h3 className="text-sm font-semibold text-slate-800">Where beneficiaries stand today</h3>
@@ -517,6 +530,9 @@ export default function AdminReports() {
                 ))}
               </ul>
             ) : <p className="text-sm text-slate-500">No beneficiary has been accepted on a topic yet.</p>}
+            <h3 className="mt-6 text-sm font-semibold text-slate-800">Completion table</h3>
+            <p className="mb-2 text-xs text-slate-500">Every beneficiary and the modules they’ve completed (received the certificate), as of today. The period doesn’t change it; the phase and topic filters choose the modules.</p>
+            <CompletionTable table={report.completionTable} />
             <h3 className="mb-2 mt-6 text-sm font-semibold text-slate-800">Each beneficiary and topic in this period</h3>
             <ReportTable
               rows={report.progress.learners.map((row) => ({ ...row, key: `${row.moduleId}-${row.learnerId}` }))}
@@ -659,21 +675,6 @@ export default function AdminReports() {
             <p className="mt-3 text-xs text-slate-500">“Avg days” is the average time from the specialist accepting the beneficiary to issuing the certificate. An online session is one module opened, pre-test, activity answer or post-test; face-to-face sessions are booked one-on-one or posted by a specialist for anyone who needs the topic.</p>
           </Section>
 
-          <Section
-            hidden={tab !== 'completion'}
-            title="Completion table"
-            subtitle="Every beneficiary and the modules they’ve completed (received the certificate), as of today. The period doesn’t change it; the phase and topic filters choose the modules."
-            actions={(
-              <CsvButton onClick={() => downloadCsv(`ielevate-completion-table-${iso(new Date())}.csv`, report.completionTable.beneficiaries, [
-                { label: 'Beneficiary', value: (row) => row.name },
-                ...report.completionTable.modules.map((module) => ({ label: module.title, value: (row) => (row.completed[module.id] ? 'Completed' : '') })),
-                { label: 'Total completed', value: (row) => report.completionTable.modules.filter((module) => row.completed[module.id]).length },
-              ])}
-              />
-            )}
-          >
-            <CompletionTable table={report.completionTable} />
-          </Section>
         </div>
       )}
     </AppLayout>
