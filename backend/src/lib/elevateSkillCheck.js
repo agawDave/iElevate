@@ -1,7 +1,8 @@
 // ELEVATE pre-assessment (the training designs' "Orientation, Pre-test,
 // Profiling"): one general list for every beneficiary. Their goal, whether
-// they've used a computer, and one plain task per module, rated Never / With
-// help / On my own. The ratings decide which modules they learn.
+// they've used a computer, and the plain tasks of each module (one to five,
+// set by the admin), each rated Never / With help / On my own. A module's
+// ratings, averaged, decide whether they learn it.
 //
 // The modules come from the training design (every visible module of every
 // phase), which the admin manages (lib/programPhases.js): each module has its task, the goals that need
@@ -79,8 +80,21 @@ function publicQuestionnaire(topics, goals) {
       computerBased: topic.computerBased,
       note: topic.note,
       task: topic.task,
+      tasks: tasksOf(topic),
     })),
   };
+}
+
+// The tasks asked for a module (the admin can give one up to five).
+function tasksOf(topic) {
+  return topic.tasks?.length ? topic.tasks : [topic.task];
+}
+
+// One rating per task: { ratings: [...] }, or { rating } for a one-task module.
+function ratingsOf(answer, taskCount) {
+  if (Array.isArray(answer?.ratings)) return answer.ratings;
+  if (answer?.rating !== undefined && taskCount === 1) return [answer.rating];
+  return [];
 }
 
 function isIntInRange(value, min, max) {
@@ -109,11 +123,14 @@ function validateSubmission(body, topics, goals) {
   const answers = input.answers && typeof input.answers === 'object' ? input.answers : {};
   const cleanAnswers = {};
   for (const topic of topicsToCheck(profile.usedComputer, topics, profile.goalTrack, goals)) {
-    const rating = answers[topic.slug]?.rating;
-    if (!isIntInRange(rating, 0, RATING_SCALE.length - 1)) {
-      return { error: `Answer every row, including “${topic.task}”.` };
+    const tasks = tasksOf(topic);
+    const ratings = ratingsOf(answers[topic.slug], tasks.length);
+    const missing = tasks.findIndex((task, index) => !isIntInRange(ratings[index], 0, RATING_SCALE.length - 1));
+    if (missing !== -1 || ratings.length !== tasks.length) {
+      return { error: `Answer every row, including “${tasks[missing === -1 ? 0 : missing]}”.` };
     }
-    cleanAnswers[topic.slug] = { rating };
+    // A one-task module keeps the answer as before ({ rating }).
+    cleanAnswers[topic.slug] = tasks.length === 1 ? { rating: ratings[0] } : { ratings };
   }
 
   return {
@@ -137,6 +154,8 @@ function joinTitles(titles) {
 }
 
 // Level comes straight from the rating: Never 0, With help 1.0, On my own 2.0.
+// With several tasks, the module's rating and level are the averages, so it
+// counts as known (2.0) only when every task is "On my own".
 // Modules below 2.0 are learning topics, in the training design's order; the
 // first four that aren't waiting on a prerequisite are active.
 function scoreSubmission({ profile, answers }, topics, goals) {
@@ -150,13 +169,15 @@ function scoreSubmission({ profile, answers }, topics, goals) {
         slug: topic.slug, skipped: true, selfScore: null, checkCorrect: null, checkTotal: 0, level: 0, flagged: false, answers: null,
       };
     }
+    const ratings = ratingsOf(answer, tasksOf(topic).length);
+    const average = (values) => Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
     return {
       slug: topic.slug,
       skipped: false,
-      selfScore: answer.rating,
+      selfScore: average(ratings),
       checkCorrect: null,
       checkTotal: 0,
-      level: LEVEL_FOR_RATING[answer.rating],
+      level: average(ratings.map((rating) => LEVEL_FOR_RATING[rating])),
       flagged: false,
       answers: answer,
     };

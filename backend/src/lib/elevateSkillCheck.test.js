@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { publicQuestionnaire, validateSubmission } = require('./elevateSkillCheck');
+const { publicQuestionnaire, validateSubmission, scoreSubmission } = require('./elevateSkillCheck');
 
 const goals = [
   { value: 'job', label: 'Get hired', startPhase: null },
@@ -49,4 +49,27 @@ test('a goal the admin removed is refused', () => {
   const body = (goalTrack) => ({ profile: { goalTrack, usedComputer: true }, answers: { docs: { rating: 1 }, forms: { rating: 2 } } });
   assert.ok(validateSubmission(body('government'), topics, goals).value);
   assert.match(validateSubmission(body('business'), topics, goals).error, /main goal/);
+});
+
+test('a module can ask several tasks; each is rated and they average into one level', () => {
+  const sheets = { ...topic('sheets', ['job']), tasks: ['Open a spreadsheet', 'Add up a column', 'Make a chart'] };
+  const all = [sheets, topic('docs', ['job'])];
+  assert.deepStrictEqual(publicQuestionnaire(all, goals).topics[0].tasks, ['Open a spreadsheet', 'Add up a column', 'Make a chart']);
+  assert.deepStrictEqual(publicQuestionnaire(all, goals).topics[1].tasks, ['Do docs'], 'a one-task module lists its one task');
+
+  const body = (sheetsAnswer) => ({ profile: { goalTrack: 'job', usedComputer: true }, answers: { sheets: sheetsAnswer, docs: { rating: 2 } } });
+  assert.match(validateSubmission(body({ ratings: [2, 1] }), all, goals).error, /Make a chart/, 'every task needs a rating');
+  assert.match(validateSubmission(body({ rating: 2 }), all, goals).error, /Answer every row/, 'one rating is not enough for three tasks');
+  const ok = validateSubmission(body({ ratings: [2, 2, 1] }), all, goals).value;
+  assert.deepStrictEqual(ok.answers, { sheets: { ratings: [2, 2, 1] }, docs: { rating: 2 } });
+
+  const [sheetsResult, docsResult] = scoreSubmission(ok, all, goals);
+  assert.strictEqual(sheetsResult.selfScore, 1.67);
+  assert.strictEqual(sheetsResult.level, 1.67, 'not every task "On my own": still a topic to learn');
+  assert.strictEqual(sheetsResult.outcome, 'active');
+  assert.strictEqual(docsResult.level, 2, 'a one-task module scores as before');
+
+  const allOnMyOwn = scoreSubmission(validateSubmission(body({ ratings: [2, 2, 2] }), all, goals).value, all, goals)[0];
+  assert.strictEqual(allOnMyOwn.level, 2, 'every task "On my own": already known');
+  assert.notStrictEqual(allOnMyOwn.outcome, 'active');
 });

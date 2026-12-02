@@ -13,7 +13,9 @@ import { useConfirm } from '../../context/ConfirmContext';
 // is offered: the pre-assessment asks its task, beneficiaries are matched for
 // it, and specialists can pick it and make their own module for it.
 
-const EMPTY_MODULE = { title: '', hours: 8, description: '', task: '', goals: [], needs: [], usesComputer: false, foundation: false, note: '' };
+const EMPTY_MODULE = { title: '', hours: 8, description: '', tasks: [''], goals: [], needs: [], usesComputer: false, foundation: false, note: '' };
+// The tasks beneficiaries rate in the pre-assessment, per module (same limit as the server).
+const MAX_TASKS = 5;
 const input = 'mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -26,7 +28,12 @@ function ModuleRow({ module, goalLabels, onEdit, onMove, first, last }) {
       </div>
       <div className="min-w-0">
         <p className="text-sm font-semibold text-slate-900">{module.title}<span className="ml-2 text-xs font-medium tabular-nums text-slate-400">{module.hours} h</span></p>
-        {module.task && <p className="text-xs text-slate-600"><span className="text-slate-400">Pre-assessment:</span> {module.task}</p>}
+        {module.task && (
+          <p className="text-xs text-slate-600">
+            <span className="text-slate-400">Pre-assessment:</span> {module.task}
+            {module.tasks?.length > 1 && <span className="text-slate-400"> · +{module.tasks.length - 1} more task{module.tasks.length > 2 ? 's' : ''}</span>}
+          </p>
+        )}
         <div className="mt-1 flex flex-wrap gap-1">
           {module.goals.map((goal) => <span key={goal} title={goalLabels.get(goal)} className="max-w-[14rem] truncate rounded-full bg-brand-50 px-2 text-[11px] font-semibold text-brand-600">{goalLabels.get(goal) || goal}</span>)}
           {module.hidden && <span className="rounded-full bg-amber-50 px-2 text-[11px] font-semibold text-amber-800">Hidden</span>}
@@ -92,7 +99,12 @@ function PhaseCard({ phase, modules = phase.modules, goalLabels, searching = fal
 // Add or edit a module: its details, and how it appears in the pre-assessment.
 function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, onSaved }) {
   const confirm = useConfirm();
-  const [form, setForm] = useState(() => ({ ...EMPTY_MODULE, phase: phaseNumber, ...(module || {}) }));
+  const [form, setForm] = useState(() => ({
+    ...EMPTY_MODULE,
+    phase: phaseNumber,
+    ...(module || {}),
+    tasks: module?.tasks?.length ? module.tasks : [module?.task || ''],
+  }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const others = allModules.filter((other) => other.id !== module?.id && !other.hidden);
@@ -105,7 +117,8 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
     setSaving(true);
     setError('');
     const body = {
-      title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description, task: form.task,
+      title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description,
+      tasks: form.tasks.map((task) => task.trim()).filter(Boolean),
       goals: form.goals, needs: form.needs, usesComputer: form.usesComputer, foundation: form.foundation, note: form.note,
     };
     try {
@@ -166,10 +179,36 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
 
         <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <h3 className="text-sm font-bold text-brand-800">In the pre-assessment</h3>
-          <label className="block text-sm font-medium text-slate-700">
-            Task beneficiaries rate
-            <input value={form.task} onChange={(event) => update({ task: event.target.value })} maxLength={200} placeholder="e.g. Make a poster or social media graphic in Canva" className={input} />
-          </label>
+          <fieldset>
+            <legend className="text-sm font-medium text-slate-700">Tasks beneficiaries rate</legend>
+            <p className="text-xs text-slate-500">
+              Each task is one row they rate Never, With help or On my own. With more than one, the module counts as known only when every task is &ldquo;On my own&rdquo;.
+            </p>
+            <ol className="mt-2 space-y-2">
+              {form.tasks.map((task, index) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <li key={index} className="flex items-center gap-2">
+                  <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-slate-400">{index + 1}.</span>
+                  <input
+                    value={task}
+                    onChange={(event) => update({ tasks: form.tasks.map((item, i) => (i === index ? event.target.value : item)) })}
+                    maxLength={200}
+                    aria-label={`Task ${index + 1}`}
+                    placeholder={index === 0 ? 'e.g. Make a poster or social media graphic in Canva' : 'e.g. Resize a design for Facebook and Instagram'}
+                    className={input}
+                  />
+                  {form.tasks.length > 1 && (
+                    <button type="button" onClick={() => update({ tasks: form.tasks.filter((_, i) => i !== index) })} aria-label={`Remove task ${index + 1}`} className="shrink-0 rounded px-2 py-1 text-lg leading-none text-slate-400 hover:bg-red-50 hover:text-red-600">×</button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {form.tasks.length < MAX_TASKS && (
+              <button type="button" onClick={() => update({ tasks: [...form.tasks, ''] })} className="mt-2 text-sm font-semibold text-brand-600 hover:underline">
+                + Add another task
+              </button>
+            )}
+          </fieldset>
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Goals that need it</legend>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
@@ -423,7 +462,7 @@ export default function AdminTrainingDesign() {
   // A phase that matches (name, "Phase 4", year) shows all its modules; otherwise only the matching ones.
   const phaseMatches = (phase) => has([`Phase ${phase.number}`, phase.name, phase.year]);
   const shown = phases
-    .map((phase) => ({ phase, modules: phaseMatches(phase) ? phase.modules : phase.modules.filter((module) => has([module.title, module.task, module.description])) }))
+    .map((phase) => ({ phase, modules: phaseMatches(phase) ? phase.modules : phase.modules.filter((module) => has([module.title, ...(module.tasks || [module.task]), module.description])) }))
     .filter(({ phase, modules }) => modules.length || phaseMatches(phase));
 
   return (
