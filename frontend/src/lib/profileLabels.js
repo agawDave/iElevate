@@ -27,6 +27,14 @@ export function educationText({ education, educationCourse, educationYear }) {
   return [EDUCATION_LABELS[education], educationCourse, educationYear].filter(Boolean).join(' · ');
 }
 
+// A beneficiary's own skills (their skill profile): how good they are at each.
+export const OWN_SKILL_LEVELS = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'good', label: 'Good' },
+  { value: 'very_good', label: 'Very good' },
+];
+export const OWN_SKILL_LABELS = Object.fromEntries(OWN_SKILL_LEVELS.map((option) => [option.value, option.label]));
+
 export const BAND_LABELS ={ beginner: 'Beginner', developing: 'Developing', proficient: 'Proficient', strong: 'Strong' };
 
 export const BAND_STYLES = {

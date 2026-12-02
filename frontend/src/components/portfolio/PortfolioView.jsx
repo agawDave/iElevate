@@ -7,6 +7,7 @@ import { openCertificate } from '../../lib/certificates';
 import { ACTIVITY_FILE_HINT } from '../../lib/activityFiles';
 import { avatarTint, initials } from '../../lib/people';
 import EmptyState from '../ui/EmptyState';
+import { OwnSkillChips } from '../OwnSkills';
 import { TopicTile } from '../ui/TopicFace';
 import { useConfirm } from '../../context/ConfirmContext';
 
@@ -413,6 +414,15 @@ export default function PortfolioView({ data, own = true, onChanged }) {
                 </div>
               ))}
             </dl>
+            {(about.ownSkills?.length > 0 || own) && (
+              <div className="mt-3">
+                <p className="mb-1 text-sm text-slate-500">Skills</p>
+                <OwnSkillChips
+                  skills={about.ownSkills}
+                  empty={own ? <p className="text-sm text-slate-500 print:hidden">Add skills you already have on your <Link to="/learning-plan" className="font-medium text-brand-600 hover:underline">Learning Plan</Link>.</p> : null}
+                />
+              </div>
+            )}
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

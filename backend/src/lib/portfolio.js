@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { loadOwnSkills } = require('../controllers/ownSkillController');
 
 // A beneficiary's learning portfolio: for every topic they learned or are learning: the specialist, dates, the
 // certificate, pre-test / post-test scores, activities done, sessions held,
@@ -208,6 +209,8 @@ async function buildPortfolio(beneficiaryId, { includeHidden = false } = {}) {
       bio: person.bio || '',
       schoolOrOrg: person.school_or_org || '',
       goalLabel: person.goal_label || null,
+      // Skills they added themselves (their skill profile), with a level.
+      ownSkills: await loadOwnSkills(beneficiaryId),
     },
     items: ownItems.map((item) => ({
       id: item.id,

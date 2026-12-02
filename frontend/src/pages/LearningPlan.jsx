@@ -5,6 +5,7 @@ import PageHeader, { HeaderStat, headerButtonClass, headerPrimaryClass } from '.
 import TopicPicker from '../components/TopicPicker';
 import PreferredSetupForm from '../components/PreferredSetupForm';
 import TeachingDetailsForm from '../components/TeachingDetailsForm';
+import OwnSkillsEditor from '../components/OwnSkills';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { DAYS, LEARNING_MODES, TIME_BLOCKS, slotKey } from '../lib/preferredSetup';
@@ -227,6 +228,12 @@ export default function LearningPlan() {
               </div>
             )}
             {check?.completed && <SkillMap check={check} />}
+          </Section>
+          <Section
+            title="My skill profile"
+            description="Skills you already have from work, school or life, outside ELEVATE. Your specialist and the admin can see them, and they show on your portfolio. They don't change your topics; the pre-assessment decides those."
+          >
+            <OwnSkillsEditor />
           </Section>
           <PreferredSetupPanel
             userType="beneficiary"

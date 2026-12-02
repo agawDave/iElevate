@@ -23,7 +23,8 @@ if (-not (Test-Path $dump)) { throw "mysqldump not found at $dump (is XAMPP inst
 # A new table needs a line here (the script warns if one is missing).
 $about = @{
   announcements                = 'News the admin posts to everyone in iELEVATE (beneficiaries and specialists): title, message, who posted it and when.'
-  career_entries               = "Work and education lines in a beneficiary's career portfolio."
+  beneficiary_skills           = 'Skills a beneficiary adds to their skill profile themselves (from work, school or life, outside ELEVATE), each with a level; shown on their learning plan and portfolio, to their specialist and the admin. They don''t change which modules they get.'
+  career_entries               ="Work and education lines in a beneficiary's career portfolio."
   career_profiles              = "Each beneficiary's career portfolio: objective, other skills, and their resume (built by iELEVATE or uploaded)."
   career_recommendations       = 'Recommendations beneficiaries ask their specialists for, with what the specialist wrote, or that they declined.'
   conversations                = 'Chats between two people: a beneficiary and their specialist about a topic, or the admin and a beneficiary or specialist (module_id empty).'

@@ -1,6 +1,7 @@
 const { pool } = require('../config/db');
 const { loadPairs, countByStatus, weeklyTrend } = require('../lib/elevateAnalytics');
 const { offeredOrInUseSql } = require('../lib/programPhases');
+const { loadOwnSkills } = require('./ownSkillController');
 
 // Admin directories: searchable, filterable, server-side paginated lists of
 // beneficiaries, specialists, specialist-submitted modules and user accounts,
@@ -188,6 +189,8 @@ async function getBeneficiary(req, res) {
     success: true,
     data: {
       ...user,
+      // Skills they added to their skill profile themselves.
+      own_skills: await loadOwnSkills(user.id),
       learning_modes: parseJsonList(user.learning_modes),
       availability: parseJsonList(user.availability),
       topics: topics.map((topic) => ({

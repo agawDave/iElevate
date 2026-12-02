@@ -12,6 +12,7 @@ import {
   educationText,
 } from '../../lib/profileLabels';
 import { formatDay } from '../../lib/sessions';
+import { OwnSkillChips } from '../OwnSkills';
 import { SkeletonLines } from '../ui/Skeleton';
 import { avatarTint, initials } from '../../lib/people';
 
@@ -123,6 +124,7 @@ export default function LearnerProfilePanel({ beneficiaryId, onClose }) {
               <DetailRow label="Sex">{SEX_LABELS[data.sex]}</DetailRow>
               <DetailRow label="Work">{WORK_LABELS[data.workStatus]}</DetailRow>
               <DetailRow label="Education">{educationText(data)}</DetailRow>
+              <DetailRow label="Own skills">{data.ownSkills?.length ? <OwnSkillChips skills={data.ownSkills} /> : null}</DetailRow>
               <DetailRow label="Last school attended">{data.schoolOrOrg}</DetailRow>
               <DetailRow label="Address">{place}</DetailRow>
               <DetailRow label="About">{data.bio && <span className="whitespace-pre-line">{data.bio}</span>}</DetailRow>

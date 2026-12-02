@@ -4,6 +4,7 @@ import AppLayout from '../../components/layout/AppLayout';
 import axiosClient from '../../api/axiosClient';
 import { formatPlace } from '../../lib/places';
 import { educationText } from '../../lib/profileLabels';
+import { OwnSkillChips } from '../../components/OwnSkills';
 import { openCertificate } from '../../lib/certificates';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import DirectChatPanel, { MessageButton } from '../../components/chat/DirectChatPanel';
@@ -69,6 +70,7 @@ function BeneficiaryDetail({ id, onChat }) {
           <DetailRow label="Work">{WORK_LABELS[data.work_status]}</DetailRow>
           <DetailRow label="Education">{educationText({ education: data.education, educationCourse: data.education_course, educationYear: data.education_year })}</DetailRow>
           <DetailRow label="Last school attended">{data.school_or_org}</DetailRow>
+          <DetailRow label="Own skills">{data.own_skills?.length ? <OwnSkillChips skills={data.own_skills} /> : null}</DetailRow>
           <DetailRow label="Mobile">{data.mobile_number}</DetailRow>
           <DetailRow label="Address">{placeOf(data)}</DetailRow>
           <DetailRow label="Joined">{formatDate(data.created_at)}</DetailRow>

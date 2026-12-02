@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { preferredSetupFromRow } = require('../lib/elevatePreferredSetup');
+const { loadOwnSkills } = require('./ownSkillController');
 
 function ageOf(birthdate, storedAge) {
   if (!birthdate) return storedAge ?? null;
@@ -76,6 +77,8 @@ async function getLearnerForSpecialist(req, res) {
       education: user.education || null,
       educationCourse: user.education_course || '',
       educationYear: user.education_year || null,
+      // Skills they added to their skill profile themselves.
+      ownSkills: await loadOwnSkills(user.id),
       place: {
         barangay: user.barangay,
         city: user.city,

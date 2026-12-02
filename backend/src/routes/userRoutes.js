@@ -10,6 +10,7 @@ const {
 	getMyPreferredSetup,
 	updateMyPreferredSetup,
 } = require('../controllers/userController');
+const { listMyOwnSkills, addOwnSkill, updateOwnSkill, removeOwnSkill } = require('../controllers/ownSkillController');
 
 const router = express.Router();
 const uploadDirectory = storageDirectory('uploads');
@@ -28,6 +29,11 @@ router.get('/me', requireAuth, getMyProfile);
 router.patch('/me', requireAuth, upload.single('avatar'), updateMyProfile);
 router.get('/me/preferred-setup', requireAuth, getMyPreferredSetup);
 router.put('/me/preferred-setup', requireAuth, updateMyPreferredSetup);
+// A beneficiary's own skills (their skill profile on My Learning Plan).
+router.get('/me/own-skills', requireAuth, listMyOwnSkills);
+router.post('/me/own-skills', requireAuth, addOwnSkill);
+router.put('/me/own-skills/:skillId', requireAuth, updateOwnSkill);
+router.delete('/me/own-skills/:skillId', requireAuth, removeOwnSkill);
 router.get('/:id', getPublicProfile);
 
 module.exports = router;
