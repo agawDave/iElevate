@@ -52,12 +52,15 @@ function LevelBar({ level }) {
   );
 }
 
+// A topic they weren't asked about (moved up a level, or never used a
+// computer) has no answer: it shows why it's there instead.
 function SkillRow({ result, tag }) {
+  const asked = result.selfScore !== null && result.selfScore !== undefined;
   return (
     <li className="flex items-center justify-between gap-3 py-2">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-slate-800">{result.title}</p>
-        <p className="text-xs text-slate-500">{[tag, ANSWER_LABELS[Math.round(Number(result.level))]].filter(Boolean).join(' · ')}</p>
+        <p className="text-xs text-slate-500">{[tag, asked ? ANSWER_LABELS[Math.round(Number(result.level))] : 'Not asked: starts from the basics'].filter(Boolean).join(' · ')}</p>
       </div>
       <span className="flex shrink-0 items-center gap-2">
         <LevelBar level={result.level} />
@@ -72,8 +75,21 @@ function SkillMap({ check }) {
   const results = check.results || [];
   const toLearn = [...results.filter((r) => r.outcome === 'active'), ...results.filter((r) => r.outcome === 'next_up')];
   const known = results.filter((r) => ['refresher', 'peer_helper'].includes(r.outcome));
+  // Knew everything their main objective asked about: they moved up a level (or there's nothing left).
+  const movedUpReason = results.find((r) => r.selfScore === null && r.reason?.startsWith('You can already do everything'))?.reason;
+  const knowsAll = known.length > 0 && !toLearn.length;
   return (
     <div>
+      {movedUpReason && (
+        <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">You moved up a level.</span> {movedUpReason.split('.')[0]}. Your new topics are below.
+        </p>
+      )}
+      {knowsAll && (
+        <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">You can already do everything ELEVATE teaches right now.</span> There are no topics left for you. New modules may be added; retake the pre-assessment later to check.
+        </p>
+      )}
       <dl className="mb-4 flex flex-wrap gap-2 text-sm">
         <div className="rounded-lg bg-stone-50 px-3 py-1.5"><dt className="inline text-slate-500">Used a computer: </dt><dd className="inline font-medium text-slate-800">{check.profile?.usedComputer ? 'Yes' : 'No'}</dd></div>
         <div className="rounded-lg bg-stone-50 px-3 py-1.5">

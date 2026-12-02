@@ -51,6 +51,32 @@ test('a goal the admin removed is refused', () => {
   assert.match(validateSubmission(body('business'), topics, goals).error, /main objective/);
 });
 
+test('knowing everything the objective asks moves them up to the next phase', () => {
+  const t = (slug, phase, needs = []) => ({ ...topic(slug, [], phase), needs });
+  const all = [t('docs', 1), t('sheets', 1), t('freelance', 2), t('upwork', 2, ['freelance']), t('ads', 3)];
+  const questions = new Map([['job', [{ moduleId: 1, prompt: 'Write a letter' }, { moduleId: 2, prompt: 'Add up a column' }]]]);
+  const withIds = all.map((item, index) => ({ ...item, moduleId: index + 1 }));
+  const answers = (ratings) => ({ profile: { goalTrack: 'job', usedComputer: true }, answers: { docs: { rating: ratings[0] }, sheets: { rating: ratings[1] } } });
+
+  const results = scoreSubmission(validateSubmission(answers([2, 2]), withIds, goals, questions).value, withIds, goals, questions);
+  assert.deepStrictEqual(results.map((r) => [r.slug, r.outcome]), [
+    ['docs', 'refresher'], ['sheets', 'refresher'],
+    ['freelance', 'active'], ['upwork', 'next_up'],
+  ], 'Phase 2 only (not Phase 3); a prerequisite in the group comes first');
+  assert.ok(results[2].movedUp && results[2].reason.includes('Phase 2'));
+
+  const someToLearn = scoreSubmission(validateSubmission(answers([2, 1]), withIds, goals, questions).value, withIds, goals, questions);
+  assert.ok(!someToLearn.some((r) => r.movedUp), 'something to learn: no moving up');
+
+  const lastPhase = [t('docs', 3), t('sheets', 3), t('extra', 1)].map((item, index) => ({ ...item, moduleId: index + 1 }));
+  const past = scoreSubmission(validateSubmission(answers([2, 2]), lastPhase, goals, questions).value, lastPhase, goals, questions);
+  assert.deepStrictEqual(past.filter((r) => r.movedUp).map((r) => r.slug), ['extra'], 'no higher phase: other offered modules');
+
+  const onlyThese = [t('docs', 1), t('sheets', 1)].map((item, index) => ({ ...item, moduleId: index + 1 }));
+  const nothingLeft = scoreSubmission(validateSubmission(answers([2, 2]), onlyThese, goals, questions).value, onlyThese, goals, questions);
+  assert.deepStrictEqual(nothingLeft.map((r) => r.outcome), ['refresher', 'refresher'], 'nothing else offered: no topics');
+});
+
 test('each main objective asks its own questions; several about one module are averaged', () => {
   const withIds = [{ ...topic('docs', []), moduleId: 1 }, { ...topic('sheets', []), moduleId: 2 }, { ...topic('forms', [], 2), moduleId: 3 }];
   // "job" asks two things about Sheets and one about Docs (in the admin's order);

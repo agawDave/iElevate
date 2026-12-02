@@ -39,8 +39,10 @@ const GROUPS = [
 // Level 0 / 1 / 2 = the learner's answer: Never / With help / On my own.
 const ANSWER_LABELS = ['You answered: Never', 'You answered: With help', 'You answered: On my own'];
 
-function AnswerNote({ level }) {
-  const label = ANSWER_LABELS[Math.round(level)];
+// Topics they weren't asked about (moved up a level, or never used a computer) have no answer.
+function AnswerNote({ result }) {
+  if (result.selfScore === null || result.selfScore === undefined) return <span className="text-xs text-slate-500">Not asked</span>;
+  const label = ANSWER_LABELS[Math.round(Number(result.level))];
   return label ? <span className="text-xs text-slate-500">{label}</span> : null;
 }
 
@@ -48,9 +50,21 @@ export default function SkillCheckResults({ results }) {
   if (!results?.length) {
     return <p className="text-sm text-slate-500">No pre-assessment results yet.</p>;
   }
+  const movedUp = results.some((result) => result.movedUp);
+  const knowsAll = !results.some((result) => ['active', 'next_up'].includes(result.outcome));
 
   return (
     <div className="space-y-5">
+      {movedUp && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">Great: you can already do everything your main objective asks about.</span> So you move up a level: your new topics are under Learning now and Next up.
+        </p>
+      )}
+      {knowsAll && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">You can already do everything ELEVATE teaches right now.</span> There are no topics left for you. New modules may be added; retake the pre-assessment later to check.
+        </p>
+      )}
       {GROUPS.map((group) => {
         const rows = results.filter((result) => group.outcomes.includes(result.outcome));
         if (!rows.length) return null;
@@ -68,7 +82,7 @@ export default function SkillCheckResults({ results }) {
                     {result.reason && <p className="text-xs text-slate-500">{result.reason}</p>}
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
-                    <AnswerNote level={Number(result.level)} />
+                    <AnswerNote result={result} />
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${BAND_STYLES[result.band] || 'bg-stone-100 text-slate-600'}`}>
                       {BAND_LABELS[result.band] || result.band}
                     </span>

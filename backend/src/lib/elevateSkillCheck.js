@@ -225,7 +225,7 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
   // Modules the learner answered "Never" (not skipped ones, which start from the basics anyway).
   const answeredNever = new Set(scored.filter((entry) => entry.selfScore === 0).map((entry) => entry.slug));
   let activeCount = 0;
-  return scored.map((entry, index) => {
+  const results = scored.map((entry, index) => {
     const topic = shown[index];
     const band = bandFor(entry.level);
     // A foundation module is still recommended when rated "On my own" if a
@@ -274,6 +274,71 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
       title: topic.title,
       phase: topic.phase,
       onGoal: true,
+      band: band.band,
+      bandLabel: band.label,
+      proficiency: band.proficiency,
+      outcome,
+      reason,
+    };
+  });
+
+  // Everything asked was "On my own": nothing to learn would leave them with no
+  // topics, so they move up a level instead.
+  if (results.length && !results.some((result) => ['active', 'next_up'].includes(result.outcome))) {
+    return [...results, ...nextLevel(shown, topics)];
+  }
+  return results;
+}
+
+// The next level for someone who already knows every module they were asked
+// about: the next phase's modules they weren't asked about (finished ones are
+// already left out of `topics`), or, past the last phase, any other offered
+// modules. They start from the basics: the first four are active, the rest
+// next up, and one waits while a prerequisite in the same group comes first.
+function nextLevel(asked, topics) {
+  const askedSlugs = new Set(asked.map((topic) => topic.slug));
+  const rest = topics.filter((topic) => !askedSlugs.has(topic.slug));
+  if (!rest.length) return [];
+  const highestAsked = Math.max(...asked.map((topic) => phaseNumber(topic.phase)));
+  const higher = rest.map((topic) => phaseNumber(topic.phase)).filter((phase) => phase > highestAsked);
+  const nextPhase = higher.length ? Math.min(...higher) : null;
+  const picked = nextPhase === null ? rest : rest.filter((topic) => phaseNumber(topic.phase) === nextPhase);
+  const why = nextPhase === null
+    ? 'You can already do everything your main objective asks about, so ELEVATE gives you other topics to grow into.'
+    : `You can already do everything your main objective asks about, so you move up to Phase ${nextPhase}.`;
+  const pickedSlugs = new Set(picked.map((topic) => topic.slug));
+  const band = bandFor(0);
+  let active = 0;
+  return picked.map((topic) => {
+    // A prerequisite in this same group is learned first.
+    const waitsFor = topic.needs.filter((slug) => pickedSlugs.has(slug));
+    let outcome;
+    let reason = why;
+    if (waitsFor.length) {
+      outcome = 'next_up';
+      reason = `${why} Starts once you can do ${joinTitles(waitsFor.map((slug) => picked.find((item) => item.slug === slug).title))} with help.`;
+    } else if (active < ACTIVE_TOPIC_LIMIT) {
+      outcome = 'active';
+      active += 1;
+    } else {
+      outcome = 'next_up';
+      reason = `${why} Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
+    }
+    return {
+      slug: topic.slug,
+      skipped: true,
+      movedUp: true,
+      selfScore: null,
+      checkCorrect: null,
+      checkTotal: 0,
+      level: 0,
+      flagged: false,
+      answers: null,
+      code: topic.code,
+      skillId: topic.skillId,
+      title: topic.title,
+      phase: topic.phase,
+      onGoal: false,
       band: band.band,
       bandLabel: band.label,
       proficiency: band.proficiency,
