@@ -46,10 +46,15 @@ async function contentCounts(topicId, specialistId) {
     `SELECT
        (SELECT COUNT(*) FROM module_resources WHERE module_id = ? AND uploaded_by = ?) AS materials,
        (SELECT COUNT(*) FROM module_test_questions WHERE module_id = ? AND specialist_id = ? AND test_kind = 'pre') AS pre_n,
-       (SELECT COUNT(*) FROM module_test_questions WHERE module_id = ? AND specialist_id = ? AND test_kind = 'post') AS post_n`,
-    [topicId, specialistId, topicId, specialistId, topicId, specialistId]
+       (SELECT COUNT(*) FROM module_test_questions WHERE module_id = ? AND specialist_id = ? AND test_kind = 'post') AS post_n,
+       (SELECT COUNT(*) FROM module_activities WHERE module_id = ? AND specialist_id = ? AND activity_type = 'file') AS activities`,
+    [topicId, specialistId, topicId, specialistId, topicId, specialistId, topicId, specialistId]
   );
-  return { materials: Number(row.materials), testQuestions: { pre: Number(row.pre_n), post: Number(row.post_n) } };
+  return {
+    materials: Number(row.materials),
+    testQuestions: { pre: Number(row.pre_n), post: Number(row.post_n) },
+    activities: Number(row.activities),
+  };
 }
 
 function moduleDto(row) {

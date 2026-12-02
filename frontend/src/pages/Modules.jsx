@@ -7,6 +7,7 @@ import axiosClient from '../api/axiosClient';
 import ModuleChatPanel from '../components/modules/ModuleChatPanel';
 import MaterialsPanel from '../components/modules/MaterialsPanel';
 import LearnerProfilePanel from '../components/modules/LearnerProfilePanel';
+import OutputsPanel from '../components/modules/OutputsPanel';
 import PageHeader, { HeaderStat, headerButtonClass } from '../components/layout/PageHeader';
 import { openCertificate } from '../lib/certificates';
 import { formatDay, waitedFor } from '../lib/sessions';
@@ -404,6 +405,7 @@ export default function Modules() {
   const [busy, setBusy] = useState('');
   const [materialsFor, setMaterialsFor] = useState(null);
   const [profileFor, setProfileFor] = useState(null);
+  const [outputsFor, setOutputsFor] = useState(null); // a learner row: rating their activity outputs
 
   const load = useCallback(async () => {
     try {
@@ -533,7 +535,9 @@ export default function Modules() {
   // A specialist's view of one learner on a topic: test scores and whether the post-test is open.
   const progressOf = (item) => (progressInfo.learners || []).find(
     (entry) => String(entry.moduleId) === String(item.moduleId) && String(entry.beneficiaryId) === String(item.beneficiaryId)
-  ) || { faceToFace: null, preTest: null, postTest: null };
+  ) || { faceToFace: null, preTest: null, postTest: null, activities: null };
+  // Activity outputs: { total, submitted, toRate } for this learner, when the module has activities.
+  const activitiesOf = (item) => progressOf(item).activities || { total: 0, submitted: 0, toRate: 0 };
   const testCounts = (moduleId) => progressInfo.testQuestionCounts?.[moduleId] || { pre: 0, post: 0 };
   const hasTest = (item) => testCounts(item.moduleId).pre + testCounts(item.moduleId).post > 0;
   // Pre-test taken, no post-test yet: the specialist opens it when the learner is ready.
@@ -678,6 +682,11 @@ export default function Modules() {
                     {tab === 'completed' && item.certificateHasFile && (
                       <button type="button" onClick={() => viewCertificate(item.certificateId)} className={buttonStyles.outline}>View certificate</button>
                     )}
+                    {activitiesOf(item).total > 0 && (
+                      <button type="button" onClick={() => setOutputsFor(item)} className={`relative ${activitiesOf(item).toRate ? buttonStyles.green : buttonStyles.outline}`}>
+                        {activitiesOf(item).toRate ? `Rate outputs (${activitiesOf(item).toRate})` : 'Outputs'}
+                      </button>
+                    )}
                     {tab === 'ongoing' && canOpenPost(item) && (
                       <button type="button" disabled={Boolean(busy)} onClick={() => openPostTest(item)} className={buttonStyles.green}>
                         {busy === `post-${item.moduleId}-${item.beneficiaryId}` ? 'Opening…' : 'Open post-test'}
@@ -699,6 +708,7 @@ export default function Modules() {
                   {[
                     (hasTest(item) || progressOf(item).preTest) && `Pre-test ${score(progressOf(item).preTest)} → Post-test ${score(progressOf(item).postTest)}`,
                     tab === 'ongoing' && !progressOf(item).postTest && progressOf(item).faceToFace?.postTestOpened && 'post-test open',
+                    activitiesOf(item).total > 0 && `Activities ${activitiesOf(item).submitted}/${activitiesOf(item).total} sent`,
                   ].filter(Boolean).join(' · ')}
                 </p>
               </LearnerRow>
@@ -780,6 +790,15 @@ export default function Modules() {
         </ChatDrawer>
       )}
       {profileFor && <LearnerProfilePanel beneficiaryId={profileFor} onClose={() => setProfileFor(null)} />}
+      {outputsFor && (
+        <OutputsPanel
+          moduleId={outputsFor.moduleId}
+          beneficiaryId={outputsFor.beneficiaryId}
+          moduleTitle={outputsFor.moduleTitle}
+          onClose={() => setOutputsFor(null)}
+          onChanged={load}
+        />
+      )}
       {materialsFor && (
         <MaterialsPanel topicId={materialsFor} topics={isSpecialist ? teachingTopics : []} onClose={() => setMaterialsFor(null)} />
       )}

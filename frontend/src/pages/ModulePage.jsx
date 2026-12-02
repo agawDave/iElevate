@@ -4,6 +4,7 @@ import AppLayout from '../components/layout/AppLayout';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
 import MaterialsList from '../components/modules/MaterialsList';
+import LearnerActivities from '../components/modules/LearnerActivities';
 import { withFileLinks } from '../lib/moduleFiles';
 import { formatSessionRange } from '../lib/sessions';
 import LineIcon from '../components/ui/LineIcon';
@@ -423,7 +424,7 @@ export default function ModulePage() {
             <article className="rounded-2xl border border-stone-200 bg-white p-6">
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
               <h3 className="mb-2 mt-1 text-lg font-semibold text-slate-900">Take the pre-test first</h3>
-              <p className="text-sm text-slate-600">The materials open once you&apos;ve taken the pre-test. It shows what you already know before you start, so it&apos;s fine not to know the answers yet.</p>
+              <p className="text-sm text-slate-600">The materials{data.activities?.length ? ' and activities' : ''} open once you&apos;ve taken the pre-test. It shows what you already know before you start, so it&apos;s fine not to know the answers yet.</p>
               <button type="button" onClick={() => goTo('pre')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the pre-test →</button>
             </article>
           )}
@@ -432,6 +433,7 @@ export default function ModulePage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
               <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">Study these before the post-test</h3>
               <MaterialsList resources={resources} />
+              <LearnerActivities activities={data.activities} firstName={firstName} completed={completed} onChange={refresh} />
               {postReady && (
                 <button type="button" onClick={() => goTo('post')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test →</button>
               )}

@@ -2,12 +2,14 @@ const { pool } = require('../config/db');
 
 // A beneficiary's learning portfolio: for every topic they learned or are learning: the specialist, dates, the
 // certificate, pre-test / post-test scores, activities done, sessions held,
-// and the written and file work they sent with the specialist's replies.
+// and their activity outputs once the specialist rated them (rubric and comment).
+// An output the beneficiary hid is left out, except in their own view
+// (includeHidden), where they can show it again.
 // Returns null if the user isn't a beneficiary.
 
 const attempt = (row) => (row ? { score: Number(row.score), total: Number(row.total), takenAt: row.taken_at } : null);
 
-async function buildPortfolio(beneficiaryId) {
+async function buildPortfolio(beneficiaryId, { includeHidden = false } = {}) {
   const [[person]] = await pool.query(
     `SELECT u.id, u.full_name, u.user_type, u.role, u.city, u.province, u.state_region, u.created_at,
             u.avatar_url, u.bio, u.school_or_org, u.email, u.mobile_number, c.barangay, COALESCE(p.goal_other, g.label) AS goal_label
@@ -47,26 +49,24 @@ async function buildPortfolio(beneficiaryId) {
       [beneficiaryId]
     ),
     pool.query('SELECT module_id, specialist_id, test_kind, score, total, taken_at FROM module_test_attempts WHERE beneficiary_id = ?', [beneficiaryId]),
-    // Activities of the specialist who accepted them, and how many are done.
+    // Activities of the specialist who accepted them, and how many outputs they sent.
     pool.query(
-      `SELECT act.module_id, COUNT(act.id) AS total,
-              SUM(CASE WHEN (act.activity_type = 'multiple_choice' AND ans.is_correct = 1)
-                         OR (act.activity_type <> 'multiple_choice' AND ans.id IS NOT NULL) THEN 1 ELSE 0 END) AS done
+      `SELECT act.module_id, COUNT(act.id) AS total, COUNT(ans.id) AS done
        FROM elevate_module_assignments a
-       JOIN module_activities act ON act.module_id = a.module_id AND act.specialist_id = a.specialist_id
+       JOIN module_activities act ON act.module_id = a.module_id AND act.specialist_id = a.specialist_id AND act.activity_type = 'file'
        LEFT JOIN module_activity_answers ans ON ans.activity_id = act.id AND ans.beneficiary_id = a.beneficiary_id
        WHERE a.beneficiary_id = ? AND a.assignment_status = 'assigned'
        GROUP BY act.module_id`,
       [beneficiaryId]
     ),
-    // Their written and file answers, with the specialist's replies.
+    // Their outputs (and older written answers) once rated, with the specialist's comment.
     pool.query(
       `SELECT ans.id, act.module_id, act.activity_type, act.prompt, ans.answer_text,
               ans.file_original_name, ans.file_size, ans.file_mime_type, ans.feedback, ans.reviewed_at, ans.submitted_at,
-              ans.rubric_content, ans.rubric_completeness, ans.rubric_effort, ans.reflection, ans.show_in_career
+              ans.rubric_content, ans.rubric_completeness, ans.rubric_effort, ans.reflection, ans.show_in_career, ans.portfolio_hidden
        FROM module_activity_answers ans
        JOIN module_activities act ON act.id = ans.activity_id AND act.activity_type <> 'multiple_choice'
-       WHERE ans.beneficiary_id = ?
+       WHERE ans.beneficiary_id = ? AND ans.reviewed_at IS NOT NULL ${includeHidden ? '' : 'AND ans.portfolio_hidden = 0'}
        ORDER BY act.module_id, act.sort_order, act.id`,
       [beneficiaryId]
     ),
@@ -151,6 +151,7 @@ async function buildPortfolio(beneficiaryId) {
           },
           reflection: item.reflection || '',
           showInCareer: Boolean(item.show_in_career),
+          hidden: Boolean(Number(item.portfolio_hidden)),
           reviewedAt: item.reviewed_at,
           submittedAt: item.submitted_at,
         })),

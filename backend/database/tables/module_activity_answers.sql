@@ -24,6 +24,7 @@ CREATE TABLE `module_activity_answers` (
   `reflection` text DEFAULT NULL,
   `reflection_updated_at` datetime DEFAULT NULL,
   `show_in_career` tinyint(1) NOT NULL DEFAULT 0,
+  `portfolio_hidden` tinyint(1) NOT NULL DEFAULT 0,
   `submitted_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_activity_answer` (`activity_id`,`beneficiary_id`),

@@ -28,7 +28,8 @@ function withPreviews(req, portfolio) {
 }
 
 async function myPortfolio(req, res) {
-  const portfolio = await buildPortfolio(req.user.id);
+  // Their own view lists outputs they hid too, so they can show them again.
+  const portfolio = await buildPortfolio(req.user.id, { includeHidden: true });
   if (!portfolio) return res.status(403).json({ success: false, message: 'The learning portfolio is for beneficiaries.' });
   res.json({ success: true, data: withPreviews(req, portfolio) });
 }
@@ -164,6 +165,21 @@ async function showAnswerInCareer(req, res) {
   res.json({ success: true });
 }
 
+// A rated output shows in the portfolio by default; the beneficiary can hide it
+// (and show it again). Hidden ones are left out of the admin's view and printing.
+async function hideAnswerInPortfolio(req, res) {
+  const [[answer]] = await pool.query(
+    `SELECT ans.id FROM module_activity_answers ans
+     JOIN module_activities act ON act.id = ans.activity_id AND act.activity_type <> 'multiple_choice'
+     WHERE ans.id = ? AND ans.beneficiary_id = ? AND ans.reviewed_at IS NOT NULL`,
+    [req.params.answerId, req.user.id]
+  );
+  if (!answer) return res.status(404).json({ success: false, message: 'Output not found.' });
+  const hidden = Boolean(req.body?.hidden);
+  await pool.query('UPDATE module_activity_answers SET portfolio_hidden = ? WHERE id = ?', [hidden ? 1 : 0, answer.id]);
+  res.json({ success: true, message: hidden ? 'Hidden from your portfolio.' : 'Shown in your portfolio again.' });
+}
+
 async function showItemInCareer(req, res) {
   const item = await findOwnItem(req);
   if (!item || item.kind !== 'project') return res.status(404).json({ success: false, message: 'Project not found.' });
@@ -172,5 +188,5 @@ async function showItemInCareer(req, res) {
 }
 
 module.exports = {
-  isBeneficiary, myPortfolio, beneficiaryPortfolio, createItem, updateItem, deleteItem, saveReflection, showAnswerInCareer, showItemInCareer,
+  isBeneficiary, myPortfolio, beneficiaryPortfolio, createItem, updateItem, deleteItem, saveReflection, showAnswerInCareer, hideAnswerInPortfolio, showItemInCareer,
 };

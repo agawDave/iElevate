@@ -2,7 +2,7 @@ const express = require('express');
 const { requireAuth } = require('../middleware/authMiddleware');
 const { uploadActivityFile } = require('../middleware/activityFileUpload');
 const {
-  myPortfolio, createItem, updateItem, deleteItem, saveReflection, showAnswerInCareer, showItemInCareer,
+  myPortfolio, createItem, updateItem, deleteItem, saveReflection, showAnswerInCareer, hideAnswerInPortfolio, showItemInCareer,
 } = require('../controllers/portfolioController');
 const {
   saveProfile, uploadResume, removeResume, createEntry, updateEntry, deleteEntry,
@@ -23,6 +23,8 @@ router.get('/items/:itemId/file/link', requireAuth, portfolioFileLink);
 // On a written or file-task answer: "What I learned", and the career-portfolio pick.
 router.put('/reflections/:answerId', requireAuth, saveReflection);
 router.put('/work/:answerId/career', requireAuth, showAnswerInCareer);
+// A rated output: hide it from the portfolio, or show it again.
+router.put('/work/:answerId/hidden', requireAuth, hideAnswerInPortfolio);
 // The resume.
 router.put('/career/profile', requireAuth, saveProfile);
 router.put('/career/resume', requireAuth, uploadActivityFile, uploadResume);

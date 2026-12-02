@@ -10,7 +10,7 @@ import EmptyState from '../ui/EmptyState';
 import { TopicTile } from '../ui/TopicFace';
 import { useConfirm } from '../../context/ConfirmContext';
 
-const TYPE_LABELS = { written: 'Written task', file: 'File task' };
+const TYPE_LABELS = { written: 'Written task', file: 'Activity output' };
 export const ADDED_LABEL = 'Added by the beneficiary';
 const SECTIONS = [
   { id: 'pf-about', title: 'About Me' },
@@ -115,22 +115,48 @@ function Reflection({ item, own }) {
   );
 }
 
+// A rated output (or an older written answer). The beneficiary can hide one
+// from their portfolio; hidden ones show only to them, marked, and never print.
 function WorkItem({ item, specialistFirstName, own, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function setHidden(hidden) {
+    setBusy(true);
+    setError('');
+    try {
+      await axiosClient.put(`/elevate/portfolio/work/${item.answerId}/hidden`, { hidden });
+      await onChanged?.();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not change this.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <li className="rounded-lg border border-stone-200 bg-stone-50/60 p-3 print:break-inside-avoid">
-      <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">{TYPE_LABELS[item.type] || 'Activity'} · sent {longDate(item.submittedAt)}</p>
+    <li className={`rounded-lg border p-3 print:break-inside-avoid ${item.hidden ? 'border-dashed border-stone-300 bg-white print:hidden' : 'border-stone-200 bg-stone-50/60'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+          {TYPE_LABELS[item.type] || 'Activity'} · sent {longDate(item.submittedAt)}
+          {item.hidden && <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 normal-case tracking-normal text-slate-600">Hidden from your portfolio</span>}
+        </p>
+        {own && (
+          <button type="button" onClick={() => setHidden(!item.hidden)} disabled={busy} className="shrink-0 text-xs font-medium text-brand-600 hover:underline disabled:opacity-50 print:hidden">
+            {item.hidden ? 'Show in portfolio' : 'Hide'}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
       <p className="mt-0.5 whitespace-pre-line text-sm font-medium text-slate-900">{item.prompt}</p>
       {item.file && <div className="mt-2 print:hidden"><ActivityFileLink kind="answer" id={item.answerId} file={item.file} /></div>}
-      {item.file && <p className="mt-1 hidden text-sm text-slate-700 print:block">File sent: {item.file.name}</p>}
+      {item.file && <p className="mt-1 hidden text-sm text-slate-700 print:block">File: {item.file.name}</p>}
       {item.text && <p className="mt-2 whitespace-pre-line rounded-md border border-stone-200 bg-white px-3 py-2 text-sm text-slate-800">{item.text}</p>}
-      {item.reviewedAt ? (
-        <div className="mt-2">
-          <p className="text-sm text-emerald-900"><span className="font-semibold">{specialistFirstName || 'Specialist'} replied:</span> {item.feedback || 'Seen ✓'}</p>
-          <RubricSummary rubric={item.rubric} className="mt-0.5" />
-        </div>
-      ) : (
-        <p className="mt-2 text-xs text-slate-500">Not read by the specialist yet.</p>
-      )}
+      <div className="mt-2">
+        <RubricSummary rubric={item.rubric} />
+        {item.feedback && <p className="mt-0.5 text-sm text-emerald-900"><span className="font-semibold">{specialistFirstName || 'Specialist'}:</span> {item.feedback}</p>}
+        <p className="text-xs text-slate-500">Rated {longDate(item.reviewedAt)}</p>
+      </div>
       <Reflection item={item} own={own} />
     </li>
   );
@@ -199,7 +225,7 @@ function TopicCard({ topic, own, onFileError, onChanged }) {
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="text-sm font-semibold text-brand-600 hover:underline print:hidden">
             {open ? '▾' : '▸'} {own ? 'My work' : 'Work'} ({topic.work.length})
           </button>
-          <p className="hidden text-sm font-semibold text-slate-800 print:block">Work ({topic.work.length})</p>
+          <p className="hidden text-sm font-semibold text-slate-800 print:block">Work ({topic.work.filter((item) => !item.hidden).length})</p>
           {/* Printing always shows the work. */}
           <ul className={`mt-2 space-y-2 ${open ? '' : 'hidden print:block'}`}>
             {topic.work.map((item) => <WorkItem key={item.answerId} item={item} specialistFirstName={firstName} own={own} onChanged={onChanged} />)}

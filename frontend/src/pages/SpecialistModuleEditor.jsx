@@ -5,6 +5,7 @@ import PageHeader from '../components/layout/PageHeader';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
 import MaterialsPanel from '../components/modules/MaterialsPanel';
+import ActivitiesPanel from '../components/modules/ActivitiesPanel';
 import TestsPanel from '../components/modules/TestsPanel';
 import LineIcon from '../components/ui/LineIcon';
 import { SkeletonLines } from '../components/ui/Skeleton';
@@ -63,7 +64,7 @@ export function ModuleEditor({ topicId, admin = null }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [panel, setPanel] = useState(''); // 'materials' | 'test'
+  const [panel, setPanel] = useState(''); // 'materials' | 'activities' | 'test'
 
   const load = useCallback(async ({ keepForm = false } = {}) => {
     try {
@@ -239,6 +240,14 @@ export function ModuleEditor({ topicId, admin = null }) {
                 onClick={() => setPanel('materials')}
               />
               <ContentRow
+                title="Activities"
+                detail={counts.activities
+                  ? `${counts.activities} added · learners upload an output for you to rate`
+                  : 'Optional · learners upload an output for you to rate, and it goes in their portfolio'}
+                button={counts.activities ? 'Activities' : 'Add activities'}
+                onClick={() => setPanel('activities')}
+              />
+              <ContentRow
                 title="Pre-test & post-test"
                 detail={`Each with its own questions · ${testsSummary(counts.testQuestions)}`}
                 button={counts.testQuestions.pre || counts.testQuestions.post ? 'Edit questions' : 'Add questions'}
@@ -309,6 +318,7 @@ export function ModuleEditor({ topicId, admin = null }) {
       </div>
 
       {panel === 'materials' && <MaterialsPanel topicId={topic.id} onClose={closePanel} />}
+      {panel === 'activities' && <ActivitiesPanel topicId={topic.id} topicTitle={topic.title} onClose={closePanel} onChanged={() => load({ keepForm: true })} />}
       {panel === 'test' && <TestsPanel topicId={topic.id} topics={[{ id: topic.id, title: topic.title }]} onClose={closePanel} onChanged={() => load({ keepForm: true })} />}
     </AppLayout>
   );
