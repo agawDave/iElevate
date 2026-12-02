@@ -6,7 +6,7 @@ import { headerPrimaryClass } from '../../components/layout/PageHeader';
 import { AdminHeader, HeaderTabs, clearButtonClass, filterInputClass, filterLabelClass } from '../../components/admin/Directory';
 import axiosClient from '../../api/axiosClient';
 import { WeeklyTrendChart } from '../../components/charts/PipelineCharts';
-import { BAND_LABELS, EDUCATION_LABELS, SEX_LABELS } from '../../lib/profileLabels';
+import { BAND_LABELS, EDUCATION_LABELS, EDUCATION_OPTIONS, SEX_LABELS } from '../../lib/profileLabels';
 import { csvDate, downloadCsv } from '../../lib/csv';
 
 // Chart colors from the site's navy / orange / green, plus a light blue and a
@@ -97,6 +97,9 @@ function Stats({ items }) {
   );
 }
 const AGE_ORDER = ['24 and under', '25–34', '35–44', '45 and over', 'Not given'];
+// Educational attainment from elementary up; those who haven't said, last.
+const EDUCATION_ORDER = [...EDUCATION_OPTIONS.map((option) => option.value), 'not_given'];
+const EDUCATION_BREAKDOWN_LABELS = { ...EDUCATION_LABELS, not_given: 'Not filled in yet' };
 
 function iso(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -497,6 +500,7 @@ export default function AdminReports() {
                 { label: 'Sex', value: (row) => SEX_LABELS[row.sex] || '' },
                 { label: 'Age', value: (row) => row.age },
                 { label: 'Main goal', value: (row) => row.goal },
+                { label: 'Educational attainment', value: (row) => EDUCATION_LABELS[row.education] || '' },
                 { label: 'Logins', value: (row) => row.logins },
                 { label: 'Sessions', value: (row) => row.sessions },
                 { label: 'Modules completed', value: (row) => row.certificates },
@@ -611,6 +615,9 @@ export default function AdminReports() {
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               <Breakdown title="Beneficiaries by sex" counts={report.participation.demographics.sex} labels={SEX_LABELS} />
               <Breakdown title="Beneficiaries by age group" counts={report.participation.demographics.age} order={AGE_ORDER} />
+              <div className="md:col-span-2">
+                <Breakdown title="Beneficiaries by educational attainment" counts={report.participation.demographics.education} order={EDUCATION_ORDER} labels={EDUCATION_BREAKDOWN_LABELS} />
+              </div>
               <div className="md:col-span-2">
                 <Breakdown title="Beneficiaries by main goal" counts={report.participation.demographics.goal} labels={{ not_given: 'No pre-assessment yet' }} />
               </div>

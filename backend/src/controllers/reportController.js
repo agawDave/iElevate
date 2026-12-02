@@ -322,7 +322,7 @@ async function getReport(req, res) {
   const perUser = (rows) => new Map(rows.map((row) => [Number(row.id), Number(row.n)]));
   const [people, loginsBy, messagesBy, answersBy, heldBy, faceBy, appliedBy, certificatesBy, onlineWithBy, faceHeldBy, issuedBy, lastActive] = await Promise.all([
     q(`SELECT b.id, b.user_type, b.full_name, b.email, b.sex, b.age, DATE_FORMAT(b.birthdate, '%Y-%m-%d') AS birthdate,
-              b.city, b.status, c.barangay, b.created_at, p.goal_other, g.label AS goal_label
+              b.city, b.status, c.barangay, b.created_at, p.goal_other, g.label AS goal_label, b.education
        FROM users b LEFT JOIN user_learning_circumstances c ON c.user_id = b.id
        LEFT JOIN elevate_learner_profiles p ON p.user_id = b.id
        LEFT JOIN program_goals g ON g.value = p.goal_track
@@ -392,6 +392,7 @@ async function getReport(req, res) {
       // The pre-assessment's main goal; one typed under "Other" shows as "Other: …",
       // so the admin can spot goals to add for a later period.
       goal: row.goal_other ? `Other: ${row.goal_other}` : row.goal_label,
+      education: row.education || null,
       joinedAt: row.created_at,
       lastActiveAt: lastActiveBy.get(id) || null,
       // The cards' numbers. Sessions: a beneficiary's online and face-to-face
@@ -408,7 +409,7 @@ async function getReport(req, res) {
     || a.role.localeCompare(b.role)
     || (b.logins + b.sessions + b.certificates) - (a.logins + a.sessions + a.certificates)
     || a.name.localeCompare(b.name));
-  // Sex, age, goal and barangay are about beneficiaries.
+  // Sex, age, goal, educational attainment and barangay are about beneficiaries.
   const beneficiaryRows = participationRows.filter((row) => row.role === 'beneficiary');
   const activeRows = beneficiaryRows.filter((row) => row.active);
   // One row per place however it was typed ("Poblacion", "poblacion"), shown as first spelled.
@@ -423,6 +424,7 @@ async function getReport(req, res) {
     sex: { all: countBy(beneficiaryRows, (row) => row.sex || 'not_given'), active: countBy(activeRows, (row) => row.sex || 'not_given') },
     age: { all: countBy(beneficiaryRows, (row) => ageGroup(row.age)), active: countBy(activeRows, (row) => ageGroup(row.age)) },
     goal: { all: countBy(beneficiaryRows, (row) => row.goal || 'not_given'), active: countBy(activeRows, (row) => row.goal || 'not_given') },
+    education: { all: countBy(beneficiaryRows, (row) => row.education || 'not_given'), active: countBy(activeRows, (row) => row.education || 'not_given') },
   };
 
   // ---- progress in the period, per learner and topic
