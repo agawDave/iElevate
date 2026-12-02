@@ -28,20 +28,6 @@ function parseGoals(value) {
   }
 }
 
-// A module's pre-assessment tasks: learning_modules.task first, then the
-// admin's extra ones (extra_tasks, a JSON list). Each is rated on its own.
-const MAX_TASKS = 5;
-function parseTasks(task, extraTasks) {
-  let extra = [];
-  try {
-    const parsed = JSON.parse(extraTasks || '[]');
-    extra = Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item.trim()) : [];
-  } catch {
-    extra = [];
-  }
-  return [task, ...extra].filter(Boolean).slice(0, MAX_TASKS);
-}
-
 async function loadPhases(connection = pool) {
   const [rows] = await connection.query('SELECT number, name, year FROM program_phases ORDER BY number');
   return rows.map((row) => ({ number: Number(row.number), name: row.name, year: row.year === null ? null : Number(row.year) }));
@@ -57,11 +43,10 @@ async function loadGoals(connection = pool) {
 }
 
 // The offered modules as the pre-assessment uses them, in the training design's order:
-// { code, moduleId, slug, title, phase, skillId, task, tasks, goals, needs, computerBased, foundation, note }.
-// task is the first of tasks (all of them are asked).
+// { code, moduleId, slug, title, phase, skillId, task, goals, needs, computerBased, foundation, note }.
 async function loadProgramTopics(connection = pool) {
   const [rows] = await connection.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.task, lm.extra_tasks, lm.goal_tracks, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.task, lm.goal_tracks, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, s.id AS skill_id
      FROM learning_modules lm
      JOIN module_skills ms ON ms.module_id = lm.id AND ms.is_primary = 1
@@ -83,7 +68,6 @@ async function loadProgramTopics(connection = pool) {
     phase: row.phase,
     skillId: Number(row.skill_id),
     task: row.task,
-    tasks: parseTasks(row.task, row.extra_tasks),
     goals: parseGoals(row.goal_tracks),
     // Prerequisites that are hidden don't hold anything back.
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id))
@@ -107,4 +91,4 @@ async function loadPrerequisiteSlugs(connection = pool) {
   return bySlug;
 }
 
-module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, parseGoals, MAX_TASKS, parseTasks, loadPhases, loadGoals, loadProgramTopics, loadPrerequisiteSlugs };
+module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadPrerequisiteSlugs };

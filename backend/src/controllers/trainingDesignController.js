@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, parseGoals, MAX_TASKS, parseTasks, loadPhases, loadGoals } = require('../lib/programPhases');
+const { phaseLabel, phaseNumber, parseGoals, loadPhases, loadGoals } = require('../lib/programPhases');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
@@ -70,7 +70,7 @@ function readYear(value) {
 async function getTrainingDesign(req, res) {
   const [phases, goals] = await Promise.all([loadPhases(), loadGoals()]);
   const [moduleRows] = await pool.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.task, lm.extra_tasks, lm.goal_tracks, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.task, lm.goal_tracks, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, lm.is_hidden, ${LEARNERS_SQL} AS learners, ${OTHER_USE_SQL} AS other_use
      FROM learning_modules lm
      WHERE ${DESIGN_MODULE}
@@ -85,8 +85,6 @@ async function getTrainingDesign(req, res) {
     hours: Number(row.hours),
     description: row.description || '',
     task: row.task || '',
-    // Every task the pre-assessment asks for this module (task is the first).
-    tasks: parseTasks(row.task, row.extra_tasks),
     goals: parseGoals(row.goal_tracks),
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id)).map((need) => Number(need.prerequisite_id)),
     usesComputer: Boolean(row.uses_computer),
@@ -189,15 +187,8 @@ async function readModule(connection, body, moduleId = null) {
   if (!Number.isInteger(hours) || hours < 1 || hours > 200) return { error: 'Hours must be a whole number from 1 to 200.' };
   const description = typeof input.description === 'string' ? input.description.trim() : '';
   if (description.length > MAX.description) return { error: `Keep the description under ${MAX.description} characters.` };
-  // The tasks beneficiaries rate: a list (tasks), or one (task) as before.
-  const rawTasks = Array.isArray(input.tasks) ? input.tasks : [input.task];
-  const tasks = rawTasks.map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : '')).filter(Boolean);
-  if (!tasks.length) return { error: 'Write the task beneficiaries rate in the pre-assessment (one plain sentence).' };
-  if (tasks.length > MAX_TASKS) return { error: `A module can have up to ${MAX_TASKS} tasks in the pre-assessment.` };
-  const shortOrLong = tasks.findIndex((item) => item.length < 5 || item.length > MAX.task);
-  if (shortOrLong !== -1) return { error: `Task ${shortOrLong + 1}: write one plain sentence (5 to ${MAX.task} characters).` };
-  if (new Set(tasks.map((item) => item.toLowerCase())).size !== tasks.length) return { error: 'Two of the tasks are the same. Make each one different.' };
-  const [task, ...extraTasks] = tasks;
+  const task = typeof input.task === 'string' ? input.task.trim().replace(/\s+/g, ' ') : '';
+  if (task.length < 5 || task.length > MAX.task) return { error: 'Write the task beneficiaries rate in the pre-assessment (one plain sentence).' };
   const goals = Array.isArray(input.goals) ? [...new Set(input.goals)] : [];
   const goalValues = (await loadGoals(connection)).filter((goal) => goal.startPhase === null).map((goal) => goal.value);
   if (!goals.length || goals.some((goal) => !goalValues.includes(goal))) return { error: 'Pick at least one goal that needs this module.' };
@@ -226,7 +217,7 @@ async function readModule(connection, body, moduleId = null) {
   }
   return {
     value: {
-      title, phase, phaseName: phaseRow.name, hours, description, task, extraTasks: extraTasks.length ? JSON.stringify(extraTasks) : null, goals, needs, note: note || null,
+      title, phase, phaseName: phaseRow.name, hours, description, task, goals, needs, note: note || null,
       usesComputer: Boolean(input.usesComputer), foundation: Boolean(input.foundation),
     },
   };
@@ -269,10 +260,10 @@ async function addModule(req, res) {
     const categoryId = await phaseCategory(connection, m.phase, m.phaseName);
     const [skill] = await connection.query('INSERT INTO skills (category_id, name, slug, is_approved) VALUES (?, ?, ?, 1)', [categoryId, m.title.slice(0, 150), slug]);
     const [module] = await connection.query(
-      `INSERT INTO learning_modules (slug, phase, title, description, task, extra_tasks, goal_tracks, uses_computer, recommend_as_foundation,
+      `INSERT INTO learning_modules (slug, phase, title, description, task, goal_tracks, uses_computer, recommend_as_foundation,
          learner_note, hours, sort_order, approval_status, is_elevate_program)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
-      [slug, phaseLabel(m.phase), m.title, m.description, m.task, m.extraTasks, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
+      [slug, phaseLabel(m.phase), m.title, m.description, m.task, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, await endOfPhase(connection, m.phase)]
     );
     await connection.query('INSERT INTO module_skills (module_id, skill_id, is_primary) VALUES (?, ?, 1)', [module.insertId, skill.insertId]);
@@ -294,9 +285,9 @@ async function updateModule(req, res) {
     const m = input.value;
     const moved = phaseNumber(current.phase) !== m.phase;
     await connection.query(
-      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, task = ?, extra_tasks = ?, goal_tracks = ?, uses_computer = ?,
+      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, task = ?, goal_tracks = ?, uses_computer = ?,
          recommend_as_foundation = ?, learner_note = ?, hours = ?${moved ? ', sort_order = ?' : ''} WHERE id = ?`,
-      [m.title, phaseLabel(m.phase), m.description, m.task, m.extraTasks, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
+      [m.title, phaseLabel(m.phase), m.description, m.task, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, ...(moved ? [await endOfPhase(connection, m.phase)] : []), moduleId]
     );
     // The skill behind it keeps the same name and phase (its slug stays, so links don't break).
