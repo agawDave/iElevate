@@ -389,9 +389,9 @@ async function getReport(req, res) {
       age: ageOf(row),
       barangay: row.barangay,
       city: row.city,
-      // The pre-assessment's main goal; one typed under "Other" shows as "Other: …",
-      // so the admin can spot goals to add for a later period.
-      goal: row.goal_other ? `Other: ${row.goal_other}` : row.goal_label,
+      // The pre-assessment's main objective; a specific objective they typed shows as
+      // "Specific objective: …", so the admin can spot objectives to add later.
+      goal: row.goal_other ? `Specific objective: ${row.goal_other}` : row.goal_label,
       education: row.education || null,
       joinedAt: row.created_at,
       lastActiveAt: lastActiveBy.get(id) || null,

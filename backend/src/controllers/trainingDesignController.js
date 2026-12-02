@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, parseGoals, loadPhases, loadGoals } = require('../lib/programPhases');
+const { phaseLabel, phaseNumber, loadPhases, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
@@ -68,9 +68,11 @@ function readYear(value) {
 // ------------------------------------------------------------------ reading
 
 async function getTrainingDesign(req, res) {
-  const [phases, goals] = await Promise.all([loadPhases(), loadGoals()]);
+  const [phases, goals, questions] = await Promise.all([loadPhases(), loadGoals(), loadObjectiveQuestions()]);
+  // The main objectives each module is asked under (from their questions).
+  const objectivesOf = (moduleId) => goals.filter((goal) => (questions.get(goal.value) || []).some((question) => question.moduleId === moduleId)).map((goal) => goal.value);
   const [moduleRows] = await pool.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.task, lm.goal_tracks, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.task, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, lm.is_hidden, ${LEARNERS_SQL} AS learners, ${OTHER_USE_SQL} AS other_use
      FROM learning_modules lm
      WHERE ${DESIGN_MODULE}
@@ -85,7 +87,7 @@ async function getTrainingDesign(req, res) {
     hours: Number(row.hours),
     description: row.description || '',
     task: row.task || '',
-    goals: parseGoals(row.goal_tracks),
+    goals: objectivesOf(Number(row.id)),
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id)).map((need) => Number(need.prerequisite_id)),
     usesComputer: Boolean(row.uses_computer),
     foundation: Boolean(row.recommend_as_foundation),
@@ -97,7 +99,8 @@ async function getTrainingDesign(req, res) {
   res.json({
     success: true,
     data: {
-      goals,
+      // Each main objective with its pre-assessment questions ({ id, moduleId, prompt }).
+      goals: goals.map((goal) => ({ ...goal, questions: questions.get(goal.value) || [] })),
       phases: phases.map((phase) => ({ ...phase, modules: modules.filter((module) => module.phase === phase.number) })),
     },
   });
@@ -187,11 +190,10 @@ async function readModule(connection, body, moduleId = null) {
   if (!Number.isInteger(hours) || hours < 1 || hours > 200) return { error: 'Hours must be a whole number from 1 to 200.' };
   const description = typeof input.description === 'string' ? input.description.trim() : '';
   if (description.length > MAX.description) return { error: `Keep the description under ${MAX.description} characters.` };
+  // The module's own task: asked under "Not sure yet", and the first wording
+  // offered when the admin adds a question for this module under an objective.
   const task = typeof input.task === 'string' ? input.task.trim().replace(/\s+/g, ' ') : '';
-  if (task.length < 5 || task.length > MAX.task) return { error: 'Write the task beneficiaries rate in the pre-assessment (one plain sentence).' };
-  const goals = Array.isArray(input.goals) ? [...new Set(input.goals)] : [];
-  const goalValues = (await loadGoals(connection)).filter((goal) => goal.startPhase === null).map((goal) => goal.value);
-  if (!goals.length || goals.some((goal) => !goalValues.includes(goal))) return { error: 'Pick at least one goal that needs this module.' };
+  if (task.length < 5 || task.length > MAX.task) return { error: 'Write the module’s pre-assessment task (one plain sentence).' };
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   if (note.length > MAX.note) return { error: `Keep the note under ${MAX.note} characters.` };
 
@@ -217,7 +219,7 @@ async function readModule(connection, body, moduleId = null) {
   }
   return {
     value: {
-      title, phase, phaseName: phaseRow.name, hours, description, task, goals, needs, note: note || null,
+      title, phase, phaseName: phaseRow.name, hours, description, task, needs, note: note || null,
       usesComputer: Boolean(input.usesComputer), foundation: Boolean(input.foundation),
     },
   };
@@ -260,10 +262,10 @@ async function addModule(req, res) {
     const categoryId = await phaseCategory(connection, m.phase, m.phaseName);
     const [skill] = await connection.query('INSERT INTO skills (category_id, name, slug, is_approved) VALUES (?, ?, ?, 1)', [categoryId, m.title.slice(0, 150), slug]);
     const [module] = await connection.query(
-      `INSERT INTO learning_modules (slug, phase, title, description, task, goal_tracks, uses_computer, recommend_as_foundation,
+      `INSERT INTO learning_modules (slug, phase, title, description, task, uses_computer, recommend_as_foundation,
          learner_note, hours, sort_order, approval_status, is_elevate_program)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
-      [slug, phaseLabel(m.phase), m.title, m.description, m.task, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
+      [slug, phaseLabel(m.phase), m.title, m.description, m.task, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, await endOfPhase(connection, m.phase)]
     );
     await connection.query('INSERT INTO module_skills (module_id, skill_id, is_primary) VALUES (?, ?, 1)', [module.insertId, skill.insertId]);
@@ -285,9 +287,9 @@ async function updateModule(req, res) {
     const m = input.value;
     const moved = phaseNumber(current.phase) !== m.phase;
     await connection.query(
-      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, task = ?, goal_tracks = ?, uses_computer = ?,
+      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, task = ?, uses_computer = ?,
          recommend_as_foundation = ?, learner_note = ?, hours = ?${moved ? ', sort_order = ?' : ''} WHERE id = ?`,
-      [m.title, phaseLabel(m.phase), m.description, m.task, JSON.stringify(m.goals), m.usesComputer ? 1 : 0,
+      [m.title, phaseLabel(m.phase), m.description, m.task, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, ...(moved ? [await endOfPhase(connection, m.phase)] : []), moduleId]
     );
     // The skill behind it keeps the same name and phase (its slug stays, so links don't break).
@@ -371,15 +373,17 @@ async function removeModule(req, res) {
   res.json({ success: true, message: `“${result.title}” deleted.` });
 }
 
-// ------------------------------------------------------------------ main goals
+// ------------------------------------------------------------- main objectives
+// (program_goals: "goals" in the code and database, "main objectives" on screen)
 
-// The answers to "What is your main goal in joining ELEVATE?", saved together:
-// renamed, added and removed. "Not sure yet" (starts from Phase 1) always stays.
-// A goal can be removed only while no module needs it and no beneficiary chose it.
+// The answers to "What is your main objective in joining ELEVATE?", saved
+// together: renamed, added and removed. "Not sure yet" (starts from Phase 1)
+// always stays. An objective can be removed only while no beneficiary chose
+// it; its questions go with it.
 async function saveGoals(req, res) {
   const input = req.body?.goals;
   if (!Array.isArray(input) || input.length > MAX.goals + 1) {
-    return res.status(400).json({ success: false, message: `Keep up to ${MAX.goals} goals besides “Not sure yet”.` });
+    return res.status(400).json({ success: false, message: `Keep up to ${MAX.goals} main objectives besides “Not sure yet”.` });
   }
   const goals = input.map((goal) => ({
     value: typeof goal?.value === 'string' ? goal.value : null,
@@ -387,22 +391,22 @@ async function saveGoals(req, res) {
     startPhase: goal?.startPhase,
   }));
   if (goals.some((goal) => goal.label.length < 3 || goal.label.length > MAX.goal)) {
-    return res.status(400).json({ success: false, message: `Write each goal in 3 to ${MAX.goal} characters.` });
+    return res.status(400).json({ success: false, message: `Write each main objective in 3 to ${MAX.goal} characters.` });
   }
   if (new Set(goals.map((goal) => goal.label.toLowerCase())).size !== goals.length) {
-    return res.status(400).json({ success: false, message: 'Each goal must be different.' });
+    return res.status(400).json({ success: false, message: 'Each main objective must be different.' });
   }
   const result = await withTransaction(async (connection) => {
     const [existing] = await connection.query('SELECT value, label, start_phase FROM program_goals FOR UPDATE');
     const byValue = new Map(existing.map((row) => [row.value, row]));
     if (goals.some((goal) => goal.value && !byValue.has(goal.value))) {
-      return { refuse: 409, message: 'The goals were changed meanwhile. Reload the page and try again.' };
+      return { refuse: 409, message: 'The main objectives were changed meanwhile. Reload the page and try again.' };
     }
     const kept = new Set(goals.map((goal) => goal.value).filter(Boolean));
     const undecided = existing.find((row) => row.start_phase !== null);
-    if (undecided && !kept.has(undecided.value)) return { refuse: 400, message: `“${undecided.label}” can’t be removed: it’s for beneficiaries who don’t have a goal yet.` };
+    if (undecided && !kept.has(undecided.value)) return { refuse: 400, message: `“${undecided.label}” can’t be removed: it’s for beneficiaries who don’t have a main objective yet.` };
     if (!goals.some((goal) => !goal.value || byValue.get(goal.value).start_phase === null)) {
-      return { refuse: 400, message: `Keep at least one goal besides “${undecided?.label || 'Not sure yet'}”.` };
+      return { refuse: 400, message: `Keep at least one main objective besides “${undecided?.label || 'Not sure yet'}”.` };
     }
     // "Not sure yet": the phase it starts from (locked so it can't be deleted meanwhile), or 0 = all phases.
     const startPhase = undecided && goals.find((goal) => goal.value === undecided.value).startPhase;
@@ -411,16 +415,11 @@ async function saveGoals(req, res) {
       if (!phase) return { refuse: 400, message: `Choose the phase “${undecided.label}” starts from.` };
     }
     for (const row of existing.filter((goal) => !kept.has(goal.value))) {
-      const [[use]] = await connection.query(
-        `SELECT (SELECT COUNT(*) FROM learning_modules lm WHERE ${DESIGN_MODULE} AND JSON_CONTAINS(lm.goal_tracks, JSON_QUOTE(?))) AS modules,
-                (SELECT COUNT(*) FROM elevate_learner_profiles WHERE goal_track = ?) AS people`,
-        [row.value, row.value]
-      );
-      const why = [
-        Number(use.modules) && `${plural(use.modules, 'module needs', 'modules need')} it (untick it in ${Number(use.modules) === 1 ? 'that module' : 'those modules'} first)`,
-        Number(use.people) && `${plural(use.people, 'beneficiary', 'beneficiaries')} chose it`,
-      ].filter(Boolean);
-      if (why.length) return { refuse: 409, message: `“${row.label}” can’t be removed: ${why.join(' and ')}. You can rename it instead.` };
+      const [[use]] = await connection.query('SELECT COUNT(*) AS people FROM elevate_learner_profiles WHERE goal_track = ?', [row.value]);
+      if (Number(use.people)) {
+        return { refuse: 409, message: `“${row.label}” can’t be removed: ${plural(use.people, 'beneficiary', 'beneficiaries')} chose it. You can rename it instead.` };
+      }
+      // Its questions (objective_questions) are removed with it.
       await connection.query('DELETE FROM program_goals WHERE value = ?', [row.value]);
     }
     for (const goal of goals) {
@@ -440,8 +439,58 @@ async function saveGoals(req, res) {
     return { ok: true };
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
-  await logActivity({ userId: req.user.id, action: 'training_design', details: 'Edited the main goals of the pre-assessment' });
-  res.json({ success: true, message: 'Main goals saved.' });
+  await logActivity({ userId: req.user.id, action: 'training_design', details: 'Edited the main objectives of the pre-assessment' });
+  res.json({ success: true, message: 'Main objectives saved. Add each new one’s questions with its Questions button.' });
 }
 
-module.exports = { saveGoals, getTrainingDesign, addPhase, updatePhase, deletePhase, addModule, updateModule, moveModule, setModuleHidden, removeModule };
+// The pre-assessment questions under one main objective, saved together in
+// order: [{ moduleId, prompt }]. Each checks a module of the training design;
+// several can check the same module (their ratings are averaged).
+// "Not sure yet" has no list: it asks each module's own task for its phase.
+const MAX_QUESTIONS = 40;
+async function saveObjectiveQuestions(req, res) {
+  const value = String(req.params.value || '');
+  const input = req.body?.questions;
+  if (!Array.isArray(input)) return res.status(400).json({ success: false, message: 'Send the list of questions.' });
+  if (input.length > MAX_QUESTIONS) return res.status(400).json({ success: false, message: `A main objective can have up to ${MAX_QUESTIONS} questions.` });
+  const questions = input.map((item) => ({
+    moduleId: Number(item?.moduleId),
+    prompt: typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '',
+  }));
+  const badPrompt = questions.findIndex((item) => item.prompt.length < 5 || item.prompt.length > MAX.task);
+  if (badPrompt !== -1) return res.status(400).json({ success: false, message: `Question ${badPrompt + 1}: write one plain sentence (5 to ${MAX.task} characters).` });
+  const noModule = questions.findIndex((item) => !Number.isInteger(item.moduleId) || item.moduleId < 1);
+  if (noModule !== -1) return res.status(400).json({ success: false, message: `Question ${noModule + 1}: choose the module it checks.` });
+  if (new Set(questions.map((item) => item.prompt.toLowerCase())).size !== questions.length) {
+    return res.status(400).json({ success: false, message: 'Two of the questions are the same. Make each one different.' });
+  }
+  const result = await withTransaction(async (connection) => {
+    const [[goal]] = await connection.query('SELECT value, label, start_phase FROM program_goals WHERE value = ? FOR UPDATE', [value]);
+    if (!goal) return { refuse: 404, message: 'That main objective was not found. Reload the page.' };
+    if (goal.start_phase !== null) return { refuse: 400, message: `“${goal.label}” asks each module of its phase, so it has no question list.` };
+    const moduleIds = [...new Set(questions.map((item) => item.moduleId))];
+    if (moduleIds.length) {
+      // A hidden module's questions can stay; they're just not asked while it's hidden.
+      const [found] = await connection.query(`SELECT lm.id FROM learning_modules lm WHERE ${DESIGN_MODULE} AND lm.id IN (?)`, [moduleIds]);
+      if (found.length !== moduleIds.length) return { refuse: 400, message: 'Choose each question’s module from the modules of the training design.' };
+    }
+    await connection.query('DELETE FROM objective_questions WHERE goal_value = ?', [value]);
+    for (const [index, item] of questions.entries()) {
+      await connection.query(
+        'INSERT INTO objective_questions (goal_value, module_id, prompt, sort_order) VALUES (?, ?, ?, ?)',
+        [value, item.moduleId, item.prompt, index + 1]
+      );
+    }
+    return { label: goal.label };
+  });
+  if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
+  await logActivity({ userId: req.user.id, action: 'training_design', details: `Edited the questions of “${result.label}” (${plural(questions.length, 'question', 'questions')})` });
+  res.json({
+    success: true,
+    message: questions.length
+      ? `Questions for “${result.label}” saved. The next beneficiaries who choose it are asked these.`
+      : `“${result.label}” has no questions now, so it isn’t offered in the pre-assessment until you add some.`,
+  });
+}
+
+module.exports = { saveGoals, saveObjectiveQuestions, getTrainingDesign, addPhase, updatePhase, deletePhase, addModule, updateModule, moveModule, setModuleHidden, removeModule };

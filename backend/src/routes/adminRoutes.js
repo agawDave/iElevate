@@ -26,6 +26,7 @@ const {
   updatePhase,
   deletePhase,
   saveGoals,
+  saveObjectiveQuestions,
   addModule,
   updateModule,
   moveModule,
@@ -63,6 +64,8 @@ router.patch('/training-design/phases/:number', updatePhase);
 router.delete('/training-design/phases/:number', deletePhase);
 // The answers to the pre-assessment's "main goal" question.
 router.put('/training-design/goals', saveGoals);
+// One main objective's pre-assessment questions (each checks a module).
+router.put('/training-design/goals/:value/questions', saveObjectiveQuestions);
 router.post('/training-design/modules', addModule);
 router.put('/training-design/modules/:moduleId', updateModule);
 router.post('/training-design/modules/:moduleId/move', moveModule);

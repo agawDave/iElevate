@@ -142,7 +142,7 @@ export default function LearnerProfilePanel({ beneficiaryId, onClose }) {
 
           <Section title="Learning">
             <dl>
-              <DetailRow label="Main goal">{data.learning.goalLabel}</DetailRow>
+              <DetailRow label="Main objective">{data.learning.goalLabel}</DetailRow>
               <DetailRow label="Used a computer">{data.learning.usedComputer === null ? null : data.learning.usedComputer ? 'Yes' : 'Not yet'}</DetailRow>
               <DetailRow label="Can attend">{modes}</DetailRow>
               <DetailRow label="Device">{DEVICE_LABELS[data.learning.deviceAccess]}</DetailRow>

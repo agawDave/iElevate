@@ -499,7 +499,7 @@ export default function AdminReports() {
                 { label: 'City', value: (row) => row.city },
                 { label: 'Sex', value: (row) => SEX_LABELS[row.sex] || '' },
                 { label: 'Age', value: (row) => row.age },
-                { label: 'Main goal', value: (row) => row.goal },
+                { label: 'Main objective', value: (row) => row.goal },
                 { label: 'Educational attainment', value: (row) => EDUCATION_LABELS[row.education] || '' },
                 { label: 'Logins', value: (row) => row.logins },
                 { label: 'Sessions', value: (row) => row.sessions },
@@ -548,7 +548,7 @@ export default function AdminReports() {
                     columns={[
                       { label: 'Name', render: (row) => <><p className="font-medium text-slate-900">{row.name}</p><p className="text-xs text-slate-500">{[row.barangay && `Brgy. ${row.barangay}`, row.city].filter(Boolean).join(', ')}</p></> },
                       // The pre-assessment's main goal is only asked of beneficiaries.
-                      role === 'beneficiary' && { label: 'Main goal', render: (row) => <span className="text-slate-600">{row.goal || '—'}</span> },
+                      role === 'beneficiary' && { label: 'Main objective', render: (row) => <span className="text-slate-600">{row.goal || '—'}</span> },
                       { label: 'What they did', render: (row) => <span className="text-slate-600">{didText(row)}</span> },
                       { label: 'Last active', render: (row) => shortDate(row.lastActiveAt) },
                     ].filter(Boolean)}
@@ -573,7 +573,7 @@ export default function AdminReports() {
                   { label: 'Course or strand', value: (row) => row.educationCourse },
                   { label: 'Year graduated or last attended', value: (row) => row.educationYear ?? '' },
                   { label: 'Last school attended', value: (row) => row.school },
-                  { label: 'Main goal', value: (row) => row.goal },
+                  { label: 'Main objective', value: (row) => row.goal },
                   { label: 'Topics in progress', value: (row) => row.ongoing },
                   { label: 'Topics completed', value: (row) => row.completed },
                   { label: 'Status', value: (row) => row.status },
@@ -619,10 +619,10 @@ export default function AdminReports() {
                 <Breakdown title="Beneficiaries by educational attainment" counts={report.participation.demographics.education} order={EDUCATION_ORDER} labels={EDUCATION_BREAKDOWN_LABELS} />
               </div>
               <div className="md:col-span-2">
-                <Breakdown title="Beneficiaries by main goal" counts={report.participation.demographics.goal} labels={{ not_given: 'No pre-assessment yet' }} />
+                <Breakdown title="Beneficiaries by main objective" counts={report.participation.demographics.goal} labels={{ not_given: 'No pre-assessment yet' }} />
               </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500">Goals starting with “Other:” are ones beneficiaries typed themselves. To offer one, add it with Main goals in Modules, then tick it on the modules it needs.</p>
+            <p className="mt-2 text-xs text-slate-500">Entries starting with “Specific objective:” are ones beneficiaries typed themselves. To offer one, add it with Main objectives in Modules, then add its questions.</p>
           </Section>
 
           <Section

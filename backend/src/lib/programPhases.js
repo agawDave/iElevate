@@ -78,6 +78,18 @@ async function loadProgramTopics(connection = pool) {
   }));
 }
 
+// The pre-assessment questions under each main objective, in the admin's order:
+// Map objective value -> [{ id, moduleId, prompt }]. Each checks one module.
+async function loadObjectiveQuestions(connection = pool) {
+  const [rows] = await connection.query('SELECT id, goal_value, module_id, prompt FROM objective_questions ORDER BY goal_value, sort_order, id');
+  const byGoal = new Map();
+  rows.forEach((row) => {
+    if (!byGoal.has(row.goal_value)) byGoal.set(row.goal_value, []);
+    byGoal.get(row.goal_value).push({ id: Number(row.id), moduleId: Number(row.module_id), prompt: row.prompt });
+  });
+  return byGoal;
+}
+
 // Every module's prerequisites by slug, for starting next-up topics.
 async function loadPrerequisiteSlugs(connection = pool) {
   const [rows] = await connection.query(
@@ -91,4 +103,4 @@ async function loadPrerequisiteSlugs(connection = pool) {
   return bySlug;
 }
 
-module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadPrerequisiteSlugs };
+module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadObjectiveQuestions, loadPrerequisiteSlugs };

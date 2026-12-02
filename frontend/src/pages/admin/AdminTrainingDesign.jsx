@@ -10,10 +10,12 @@ import { useConfirm } from '../../context/ConfirmContext';
 
 // Training design: the project leader manages the ELEVATE phases (each with the
 // year it was created) and the modules made for each phase. Every visible module
-// is offered: the pre-assessment asks its task, beneficiaries are matched for
-// it, and specialists can pick it and make their own module for it.
+// is offered: beneficiaries are matched for it, and specialists can pick it and
+// make their own module for it. The pre-assessment asks the questions written
+// under each main objective ("goals" in the code), each checking a module.
 
-const EMPTY_MODULE = { title: '', hours: 8, description: '', task: '', goals: [], needs: [], usesComputer: false, foundation: false, note: '' };
+const EMPTY_MODULE = { title: '', hours: 8, description: '', task: '', needs: [], usesComputer: false, foundation: false, note: '' };
+const MAX_QUESTIONS = 40;
 const input = 'mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -106,7 +108,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
     setError('');
     const body = {
       title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description, task: form.task,
-      goals: form.goals, needs: form.needs, usesComputer: form.usesComputer, foundation: form.foundation, note: form.note,
+      needs: form.needs, usesComputer: form.usesComputer, foundation: form.foundation, note: form.note,
     };
     try {
       const response = module
@@ -167,20 +169,19 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
         <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <h3 className="text-sm font-bold text-brand-800">In the pre-assessment</h3>
           <label className="block text-sm font-medium text-slate-700">
-            Task beneficiaries rate
+            Module task
             <input value={form.task} onChange={(event) => update({ task: event.target.value })} maxLength={200} placeholder="e.g. Make a poster or social media graphic in Canva" className={input} />
+            <span className="mt-1 block text-xs font-normal text-slate-500">Asked under &ldquo;{goals.find((goal) => goal.startPhase !== null)?.label || 'Not sure yet'}&rdquo;, and offered as the first wording when you add a question for this module.</span>
           </label>
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-700">Goals that need it</legend>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              {goals.filter((goal) => goal.startPhase === null).map((goal) => (
-                <label key={goal.value} className="inline-flex items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={form.goals.includes(goal.value)} onChange={() => update({ goals: toggleIn(form.goals, goal.value) })} className="h-4 w-4 rounded border-stone-300 text-brand-600" />
-                  {goal.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <div>
+            <p className="text-sm font-medium text-slate-700">Asked under these main objectives</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {module?.goals?.length
+                ? goals.filter((goal) => module.goals.includes(goal.value)).map((goal) => goal.label).join(' · ')
+                : 'None yet.'}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">Add or change the questions with <span className="font-semibold">Main objectives</span> at the top of this page.</p>
+          </div>
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Needs first <span className="font-normal text-slate-500">(optional)</span></legend>
             <div className="mt-1 flex flex-wrap gap-1.5">
@@ -287,12 +288,106 @@ function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
   );
 }
 
-// The answers to "What is your main goal in joining ELEVATE?" in the
-// pre-assessment: rename, add or remove them, then save them together.
-function GoalsDialog({ goals, phases, onClose, onSaved }) {
+// One main objective's pre-assessment questions: each is rated Never / With
+// help / On my own and checks one module (several can check the same module;
+// their ratings are averaged). Saved together, in this order.
+function QuestionsPanel({ goal, phases, onClose, onSaved }) {
+  const [rows, setRows] = useState(() => goal.questions.map((question) => ({ key: question.id, moduleId: question.moduleId, prompt: question.prompt })));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const modules = phases.flatMap((phase) => phase.modules);
+  const moduleById = new Map(modules.map((module) => [module.id, module]));
+  const setRow = (key, changes) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...changes } : row)));
+  const move = (index, direction) => setRows((current) => {
+    const next = [...current];
+    [next[index], next[index + direction]] = [next[index + direction], next[index]];
+    return next;
+  });
+  // Picking a module fills an empty question with that module's own task.
+  const pickModule = (row, moduleId) => setRow(row.key, { moduleId, prompt: row.prompt.trim() ? row.prompt : (moduleById.get(moduleId)?.task || '') });
+
+  async function save(event) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await axiosClient.put(`/admin/training-design/goals/${encodeURIComponent(goal.value)}/questions`, {
+        questions: rows.map((row) => ({ moduleId: Number(row.moduleId), prompt: row.prompt })),
+      });
+      onSaved(response.data.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not save the questions.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <DetailPanel open title={`Questions · ${goal.label}`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-4">
+        <p className="text-sm text-slate-600">
+          Beneficiaries who choose &ldquo;{goal.label}&rdquo; rate each question Never, With help or On my own. Each question checks one module:
+          when every question about a module is &ldquo;On my own&rdquo;, they already know it; otherwise it becomes one of their topics.
+        </p>
+        {!rows.length && <p className="rounded-xl border border-dashed border-stone-300 p-4 text-sm text-slate-500">No questions yet. Until you add some, this main objective isn&apos;t offered in the pre-assessment.</p>}
+        <ol className="space-y-3">
+          {rows.map((row, index) => {
+            const chosen = moduleById.get(Number(row.moduleId));
+            return (
+              <li key={row.key} className="rounded-xl border border-stone-200 bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Question {index + 1}</span>
+                  <span className="flex items-center gap-1">
+                    <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Move question ${index + 1} up`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▲</button>
+                    <button type="button" onClick={() => move(index, 1)} disabled={index === rows.length - 1} aria-label={`Move question ${index + 1} down`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▼</button>
+                    <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} className="ml-1 text-xs font-semibold text-red-600 hover:underline">Remove</button>
+                  </span>
+                </div>
+                <label className="mt-2 block text-sm font-medium text-slate-700">
+                  Module it checks
+                  <select value={row.moduleId || ''} onChange={(event) => pickModule(row, Number(event.target.value))} className={input}>
+                    <option value="" disabled>Choose a module…</option>
+                    {phases.map((phase) => (
+                      <optgroup key={phase.number} label={`Phase ${phase.number} · ${phase.name}`}>
+                        {phase.modules.filter((module) => !module.hidden || module.id === Number(row.moduleId)).map((module) => (
+                          <option key={module.id} value={module.id}>{module.title}{module.hidden ? ' (hidden: not asked)' : ''}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="mt-2 block text-sm font-medium text-slate-700">
+                  Question
+                  <input value={row.prompt} onChange={(event) => setRow(row.key, { prompt: event.target.value })} maxLength={200} placeholder={chosen?.task || 'e.g. Make a chart from a table in Google Sheets'} className={input} />
+                </label>
+              </li>
+            );
+          })}
+        </ol>
+        {rows.length < MAX_QUESTIONS && (
+          <button type="button" onClick={() => setRows((current) => [...current, { key: `new-${Date.now()}`, moduleId: '', prompt: '' }])} className="rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+            + Add a question
+          </button>
+        )}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <div className="flex gap-2 border-t border-stone-100 pt-4">
+          <button type="submit" disabled={saving} className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-550 disabled:opacity-50">{saving ? 'Saving…' : 'Save questions'}</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-stone-50">Cancel</button>
+        </div>
+      </form>
+    </DetailPanel>
+  );
+}
+
+// The answers to "What is your main objective in joining ELEVATE?" in the
+// pre-assessment: rename, add or remove them, then save them together. Each
+// saved one (except "Not sure yet") has its Questions.
+function GoalsDialog({ goals, phases, onClose, onSaved, onQuestions }) {
   const [rows, setRows] = useState(() => goals.map((goal) => ({ ...goal, key: goal.value })));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // Questions open only for saved objectives, with no unsaved edits here.
+  const dirty = rows.length !== goals.length || rows.some((row, index) => row.value !== goals[index]?.value || row.label !== goals[index]?.label || row.startPhase !== goals[index]?.startPhase);
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -317,7 +412,7 @@ function GoalsDialog({ goals, phases, onClose, onSaved }) {
       const response = await axiosClient.put('/admin/training-design/goals', { goals: rows.map(({ value, label, startPhase }) => ({ value, label, startPhase })) });
       onSaved(response.data.message);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Could not save the goals.');
+      setError(requestError.response?.data?.message || 'Could not save the main objectives.');
       setSaving(false);
     }
   }
@@ -327,31 +422,50 @@ function GoalsDialog({ goals, phases, onClose, onSaved }) {
       <button type="button" tabIndex={-1} aria-label="Close" onClick={onClose} className="fade-enter absolute inset-0 cursor-default bg-slate-900/40" />
       <form onSubmit={save} className="pop-enter relative flex max-h-[90vh] w-full max-w-lg flex-col gap-4 rounded-2xl bg-white p-6 shadow-xl">
         <div>
-          <h2 id="goals-dialog-title" className="text-lg font-bold text-slate-900">Main goals</h2>
-          <p className="text-sm text-slate-500">The answers to “What is your main goal in joining ELEVATE?” in the pre-assessment. Each module lists the goals that need it, and beneficiaries are asked only about their goal’s modules.</p>
+          <h2 id="goals-dialog-title" className="text-lg font-bold text-slate-900">Main objectives</h2>
+          <p className="text-sm text-slate-500">The answers to &ldquo;What is your main objective in joining ELEVATE?&rdquo; in the pre-assessment. Each one has its own questions; beneficiaries are asked the questions of the objective they choose.</p>
         </div>
         <ol className="space-y-2 overflow-y-auto">
-          {rows.map((row, index) => (
-            <li key={row.key} className="flex items-center gap-2">
-              <span className="w-5 shrink-0 text-right text-xs tabular-nums text-slate-400">{index + 1}</span>
-              <input value={row.label} onChange={(event) => setLabel(row.key, event.target.value)} maxLength={150} aria-label={`Goal ${index + 1}`} placeholder="e.g. Get a government job" className={input.replace("mt-1 ", "")} autoFocus={!row.value} />
-              {row.startPhase !== null
-                ? (
-                  <select value={row.startPhase} onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, startPhase: Number(event.target.value) } : item)))} aria-label={`What “${row.label || `goal ${index + 1}`}” is asked about`} className="w-32 shrink-0 rounded-lg border border-stone-300 px-2 py-2 text-xs text-slate-700">
-                    {phases.map((phase) => <option key={phase.number} value={phase.number}>From Phase {phase.number}</option>)}
-                    <option value={0}>All phases</option>
-                  </select>
-                )
-                : <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} aria-label={`Remove goal ${index + 1}`} className="w-32 shrink-0 text-left text-xs font-semibold text-red-600 hover:underline">Remove</button>}
-            </li>
-          ))}
+          {rows.map((row, index) => {
+            const saved = goals.find((goal) => goal.value === row.value);
+            return (
+              <li key={row.key} className="flex items-center gap-2">
+                <span className="w-5 shrink-0 text-right text-xs tabular-nums text-slate-400">{index + 1}</span>
+                <input value={row.label} onChange={(event) => setLabel(row.key, event.target.value)} maxLength={150} aria-label={`Main objective ${index + 1}`} placeholder="e.g. Get a government job" className={input.replace('mt-1 ', '')} autoFocus={!row.value} />
+                {row.startPhase !== null
+                  ? (
+                    <select value={row.startPhase} onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, startPhase: Number(event.target.value) } : item)))} aria-label={`What “${row.label || `main objective ${index + 1}`}” is asked about`} className="w-44 shrink-0 rounded-lg border border-stone-300 px-2 py-2 text-xs text-slate-700">
+                      {phases.map((phase) => <option key={phase.number} value={phase.number}>From Phase {phase.number}</option>)}
+                      <option value={0}>All phases</option>
+                    </select>
+                  )
+                  : (
+                    <span className="flex w-44 shrink-0 items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onQuestions(saved)}
+                        disabled={!saved || dirty}
+                        title={!saved || dirty ? 'Save the main objectives first' : undefined}
+                        className="rounded-lg border border-brand-600 bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50 disabled:border-stone-300 disabled:text-slate-400"
+                      >
+                        Questions{saved ? ` (${saved.questions.length})` : ''}
+                      </button>
+                      <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} aria-label={`Remove main objective ${index + 1}`} className="text-xs font-semibold text-red-600 hover:underline">Remove</button>
+                    </span>
+                  )}
+              </li>
+            );
+          })}
         </ol>
-        <button type="button" onClick={addRow} className="self-start rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">+ Add a goal</button>
-        <p className="text-xs text-slate-500">After adding a goal, tick it under “Goals that need it” in each module it needs. A goal can be removed only when no module needs it and no beneficiary chose it; you can always rename it. The last goal is for beneficiaries without a goal yet: choose the phase it starts from (they move on to the next phase once they finish it), or All phases to ask about every module.</p>
+        <button type="button" onClick={addRow} className="self-start rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">+ Add a main objective</button>
+        <p className="text-xs text-slate-500">
+          After adding a main objective, save, then add its questions with its Questions button; it&apos;s offered once it has some. A main objective can be removed only when no beneficiary chose it (its questions go with it); you can always rename it.
+          The last one is for beneficiaries without a main objective yet (they can also type a specific objective): choose the phase it starts from, or All phases. It asks each module&apos;s own task, and they move on to the next phase once they finish one.
+        </p>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-stone-50">Cancel</button>
-          <button type="submit" disabled={saving} className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-550 disabled:opacity-50">{saving ? 'Saving…' : 'Save goals'}</button>
+          <button type="submit" disabled={saving} className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-550 disabled:opacity-50">{saving ? 'Saving…' : 'Save main objectives'}</button>
         </div>
       </form>
     </div>
@@ -367,6 +481,7 @@ export default function AdminTrainingDesign() {
   const [panel, setPanel] = useState(null); // { phase, moduleId | null }
   const [phaseDialog, setPhaseDialog] = useState(null); // { phase | null }
   const [goalsOpen, setGoalsOpen] = useState(false);
+  const [questionsFor, setQuestionsFor] = useState(null); // a main objective's value
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
@@ -385,6 +500,7 @@ export default function AdminTrainingDesign() {
     setPanel(null);
     setPhaseDialog(null);
     setGoalsOpen(false);
+    setQuestionsFor(null);
     setNotice(message);
     setError('');
     if (openNumber) setOpenPhases((current) => new Set([...(current || []), openNumber]));
@@ -434,7 +550,7 @@ export default function AdminTrainingDesign() {
         meta={`The ELEVATE phases and their modules. All ${offered} visible modules are offered to beneficiaries and specialists.`}
       >
         <SearchBox value={query} onChange={setQuery} placeholder="Phase, module or task…" label="Search phases and modules" />
-        <button type="button" onClick={() => { setNotice(''); setGoalsOpen(true); }} disabled={!data} className={headerButtonClass}>Main goals</button>
+        <button type="button" onClick={() => { setNotice(''); setGoalsOpen(true); }} disabled={!data} className={headerButtonClass}>Main objectives</button>
         <button type="button" onClick={() => { setNotice(''); setPhaseDialog({ phase: null }); }} disabled={!data} className={headerPrimaryClass}>+ Add phase</button>
       </AdminHeader>
       {notice && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
@@ -467,7 +583,24 @@ export default function AdminTrainingDesign() {
       {panel && (panel.moduleId === null || panelModule) && (
         <ModulePanel key={`${panel.phase}:${panel.moduleId}`} module={panelModule} phaseNumber={panel.phase} phases={phases} allModules={allModules} goals={goals} onClose={() => setPanel(null)} onSaved={(message) => saved(message, panel.phase)} />
       )}
-      {goalsOpen && <GoalsDialog goals={goals} phases={phases} onClose={() => setGoalsOpen(false)} onSaved={saved} />}
+      {goalsOpen && (
+        <GoalsDialog
+          goals={goals}
+          phases={phases}
+          onClose={() => setGoalsOpen(false)}
+          onSaved={saved}
+          onQuestions={(goal) => { setGoalsOpen(false); setQuestionsFor(goal.value); }}
+        />
+      )}
+      {questionsFor && goals.some((goal) => goal.value === questionsFor) && (
+        <QuestionsPanel
+          key={questionsFor}
+          goal={goals.find((goal) => goal.value === questionsFor)}
+          phases={phases}
+          onClose={() => { setQuestionsFor(null); setGoalsOpen(true); }}
+          onSaved={saved}
+        />
+      )}
       {phaseDialog && <PhaseDialog phase={phaseDialog.phase} nextNumber={nextNumber} onClose={() => setPhaseDialog(null)} onSaved={saved} />}
     </>
   );

@@ -377,7 +377,7 @@ export default function PortfolioView({ data, own = true, onChanged }) {
   const certificates = topics.filter((topic) => topic.certificate);
   const aboutRows = [
     ['School or organization', about.schoolOrOrg],
-    ['Goal', about.goalLabel],
+    ['Main objective', about.goalLabel],
     ['Address', person.place],
     ['Joined iELEVATE', longDate(person.joinedAt)],
   ].filter(([, value]) => value);

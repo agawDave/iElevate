@@ -197,7 +197,7 @@ export default function LearningPlan() {
         eyebrow="ELEVATE profiling"
         title={isBeneficiary ? 'My Learning Plan' : 'My Teaching Plan'}
         subtitle={isBeneficiary
-          ? (check?.profile?.goalLabel ? `Your goal: ${check.profile.goalLabel}. Your pre-assessment and preferred setup decide which topics you learn and who teaches each one.` : 'Your pre-assessment and preferred setup decide which topics you learn and which specialist teaches each one.')
+          ? (check?.profile?.goalLabel ? `Your main objective: ${check.profile.goalLabel}. Your pre-assessment and preferred setup decide which topics you learn and who teaches each one.` : 'Your pre-assessment and preferred setup decide which topics you learn and which specialist teaches each one.')
           : 'Your topics, teaching details and preferred setup decide which beneficiaries are matched to you.'}
         actions={(
           <>
@@ -222,7 +222,7 @@ export default function LearningPlan() {
             {!check && !checkError && <SkeletonLines lines={6} label="Loading your pre-assessment…" />}
             {check && !check.completed && (
               <div className="space-y-3">
-                <p className="text-sm text-slate-600">Take the ELEVATE pre-assessment so your topics match your goal and level.</p>
+                <p className="text-sm text-slate-600">Take the ELEVATE pre-assessment so your topics match your main objective and level.</p>
                 <Link to="/onboarding/learning-goals?retake=1" className="inline-block rounded-lg bg-accent-500 px-4 py-2 text-sm font-bold text-brand-900 hover:bg-accent-550">Take the pre-assessment</Link>
               </div>
             )}

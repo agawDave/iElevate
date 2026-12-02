@@ -3,9 +3,11 @@ import axiosClient from '../../api/axiosClient';
 import { SkeletonLines } from '../ui/Skeleton';
 
 // ELEVATE skill check (Orientation, Pre-test, Profiling): one general page for
-// every beneficiary. About-you questions, then one plain task per ELEVATE topic
-// for their goal ("Not sure yet": the phase the admin chose, or all of them),
-// rated Never / With help / On my own. The server scores it and picks topics.
+// every beneficiary. Their main objective ("goal" in the code), then the
+// questions the admin wrote for it, each rated Never / With help / On my own
+// ("Not sure yet": each module's own task for the phase the admin chose, or
+// all of them). Each question checks a module; the server averages a module's
+// ratings and picks topics.
 
 // Demographic data (sex, age, work, barangay) lives on the Profile, not here.
 const EMPTY_PROFILE = {
@@ -29,15 +31,19 @@ function OptionCard({ name, checked, onChange, children, type = 'radio' }) {
   );
 }
 
-function TaskRow({ topic, value, scale, onChange, missing }) {
+// One question row: "slug-index" identifies it (index: its place among the
+// questions about that module).
+const rowKey = (row) => `${row.slug}-${row.index}`;
+
+function TaskRow({ id, prompt, value, scale, onChange, missing }) {
   return (
     <fieldset
-      id={`topic-${topic.slug}`}
+      id={`question-${id}`}
       className={`grid gap-2 px-3 py-3 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4 ${missing ? 'bg-red-50' : ''}`}
     >
-      <legend className="sr-only">{topic.task}</legend>
-      <p className="text-sm text-slate-800" aria-hidden="true">{topic.task}</p>
-      <div className="grid grid-cols-3 gap-1.5 sm:w-80" role="radiogroup" aria-label={topic.task}>
+      <legend className="sr-only">{prompt}</legend>
+      <p className="text-sm text-slate-800" aria-hidden="true">{prompt}</p>
+      <div className="grid grid-cols-3 gap-1.5 sm:w-80" role="radiogroup" aria-label={prompt}>
         {scale.map((option) => {
           const checked = value === option.value;
           return (
@@ -47,7 +53,7 @@ function TaskRow({ topic, value, scale, onChange, missing }) {
             >
               <input
                 type="radio"
-                name={`rating-${topic.slug}`}
+                name={`rating-${id}`}
                 checked={checked}
                 onChange={() => onChange(option.value)}
                 className="sr-only"
@@ -65,13 +71,13 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
   const [questionnaire, setQuestionnaire] = useState(null);
   const [profile, setProfile] = useState(() => ({
     goalTrack: initialProfile?.goalTrack || EMPTY_PROFILE.goalTrack,
-    // "Other": their own goal, saved with "Not sure yet" (goalTrack) and asked about like it.
+    // "Specific objective": their own, typed, saved with "Not sure yet" (goalTrack) and asked about like it.
     otherGoal: Boolean(initialProfile?.goalOther),
     goalOther: initialProfile?.goalOther || '',
     usedComputer: initialProfile?.usedComputer ?? EMPTY_PROFILE.usedComputer,
   }));
-  const [ratings, setRatings] = useState({});
-  const [missingSlug, setMissingSlug] = useState('');
+  const [ratings, setRatings] = useState({}); // row key -> rating
+  const [missingRow, setMissingRow] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -87,15 +93,15 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
     return () => { active = false; };
   }, []);
 
-  // The goal's topics (none until a goal is chosen), except computer topics for
-  // someone who has never used a computer: they start from the basics without being asked.
-  const topics = useMemo(() => {
+  // The objective's questions (none until one is chosen), in the admin's order,
+  // except those about computer topics for someone who has never used a
+  // computer: they start from the basics without being asked.
+  const rows = useMemo(() => {
     if (!questionnaire) return [];
-    const shows = questionnaire.tracks.find((track) => track.value === profile.goalTrack)?.shows;
-    if (!shows) return [];
-    return questionnaire.topics
-      .filter((topic) => shows.includes(topic.slug))
-      .filter((topic) => profile.usedComputer !== false || !topic.computerBased);
+    const track = questionnaire.tracks.find((item) => item.value === profile.goalTrack);
+    if (!track) return [];
+    const computerBased = new Set(questionnaire.topics.filter((topic) => topic.computerBased).map((topic) => topic.slug));
+    return track.rows.filter((row) => profile.usedComputer !== false || !computerBased.has(row.slug));
   }, [questionnaire, profile.goalTrack, profile.usedComputer]);
 
   function updateProfile(changes) {
@@ -103,23 +109,29 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
     setError('');
   }
 
-  function rate(slug, value) {
-    setRatings((current) => ({ ...current, [slug]: value }));
-    setMissingSlug('');
+  function rate(key, value) {
+    setRatings((current) => ({ ...current, [key]: value }));
+    setMissingRow('');
     setError('');
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (!profile.goalTrack) return setError('Choose your main goal for joining ELEVATE.');
-    if (profile.otherGoal && !profile.goalOther.trim()) return setError('Type your main goal, or choose one of the answers.');
+    if (!profile.goalTrack) return setError('Choose your main objective for joining ELEVATE.');
+    if (profile.otherGoal && !profile.goalOther.trim()) return setError('Type your specific objective, or choose one of the answers.');
     if (profile.usedComputer === null) return setError('Tell us whether you have used a computer before.');
-    const unanswered = topics.find((topic) => ratings[topic.slug] === undefined);
+    const unanswered = rows.find((row) => ratings[rowKey(row)] === undefined);
     if (unanswered) {
-      setMissingSlug(unanswered.slug);
-      document.getElementById(`topic-${unanswered.slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setMissingRow(rowKey(unanswered));
+      document.getElementById(`question-${rowKey(unanswered)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return setError('Answer every row in the list.');
     }
+    // Each module's ratings, in the order of its questions.
+    const answers = {};
+    rows.forEach((row) => {
+      answers[row.slug] = answers[row.slug] || { ratings: [] };
+      answers[row.slug].ratings[row.index] = ratings[rowKey(row)];
+    });
 
     setSaving(true);
     setError('');
@@ -130,7 +142,7 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
           goalOther: profile.otherGoal ? profile.goalOther.trim() : null,
           usedComputer: profile.usedComputer,
         },
-        answers: Object.fromEntries(topics.map((topic) => [topic.slug, { rating: ratings[topic.slug] }])),
+        answers,
       });
       onComplete?.(response.data.data);
     } catch (requestError) {
@@ -143,14 +155,14 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
   if (loading) return <SkeletonLines lines={6} label="Loading the pre-assessment…" />;
   if (!questionnaire) return <p role="alert" className="text-sm text-red-600">{error}</p>;
 
-  const answeredCount = topics.filter((topic) => ratings[topic.slug] !== undefined).length;
+  const answeredCount = rows.filter((row) => ratings[rowKey(row)] !== undefined).length;
   const goalOffered = questionnaire.tracks.some((track) => track.value === profile.goalTrack);
   const undecided = questionnaire.tracks.find((track) => track.undecided);
 
   return (
     <form onSubmit={submit} className="space-y-6">
       <fieldset>
-        <legend className="mb-2 text-sm font-semibold text-slate-800">What is your main goal in joining ELEVATE?</legend>
+        <legend className="mb-2 text-sm font-semibold text-slate-800">What is your main objective in joining ELEVATE?</legend>
         <div className="grid gap-2">
           {questionnaire.tracks.map((track) => (
             <OptionCard
@@ -168,7 +180,7 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
               checked={profile.otherGoal}
               onChange={() => updateProfile({ goalTrack: undecided.value, otherGoal: true })}
             >
-              Other
+              Specific objective
             </OptionCard>
           )}
           {undecided && profile.otherGoal && (
@@ -177,8 +189,8 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
               value={profile.goalOther}
               onChange={(event) => updateProfile({ goalOther: event.target.value })}
               maxLength={GOAL_OTHER_MAX}
-              placeholder="Type your main goal"
-              aria-label="Your main goal"
+              placeholder="Type your specific objective"
+              aria-label="Your specific objective"
               autoFocus
               className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
             />
@@ -197,20 +209,21 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
       <section>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-800">How well can you do these?</h3>
-          {goalOffered && <span className="text-xs text-slate-500">{answeredCount} of {topics.length} answered</span>}
+          {goalOffered && <span className="text-xs text-slate-500">{answeredCount} of {rows.length} answered</span>}
         </div>
         {!goalOffered && (
-          <p className="rounded-xl border border-dashed border-stone-300 px-3 py-4 text-sm text-slate-500">Choose your main goal above, and the skills it needs show here.</p>
+          <p className="rounded-xl border border-dashed border-stone-300 px-3 py-4 text-sm text-slate-500">Choose your main objective above, and the skills it needs show here.</p>
         )}
-        {topics.length > 0 && <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
-          {topics.map((topic) => (
+        {rows.length > 0 && <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
+          {rows.map((row) => (
             <TaskRow
-              key={topic.slug}
-              topic={topic}
-              value={ratings[topic.slug]}
+              key={rowKey(row)}
+              id={rowKey(row)}
+              prompt={row.prompt}
+              value={ratings[rowKey(row)]}
               scale={questionnaire.ratingScale}
-              missing={missingSlug === topic.slug}
-              onChange={(value) => rate(topic.slug, value)}
+              missing={missingRow === rowKey(row)}
+              onChange={(value) => rate(rowKey(row), value)}
             />
           ))}
         </div>}

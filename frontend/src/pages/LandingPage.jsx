@@ -9,7 +9,7 @@ import elevateLogo from '../assets/elevate-logo.png';
 import loginBackground from '../assets/login-background.jpg';
 
 const STEPS = [
-  { title: 'Take the pre-assessment', text: 'Tell us your goal and how well you can do a few everyday tasks. Your answers pick the topics you learn.' },
+  { title: 'Take the pre-assessment', text: 'Tell us your main objective and how well you can do a few everyday tasks. Your answers pick the topics you learn.' },
   { title: 'Learn with a specialist', text: 'Apply to a specialist for each topic and study the materials they share. They can also set face-to-face sessions.' },
   { title: 'Earn your certificate', text: 'Take the post-test when your specialist opens it. Your certificate then goes into your portfolio.' },
 ];

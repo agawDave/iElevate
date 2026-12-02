@@ -1,5 +1,5 @@
 -- Reference data: program_goals
--- The main goals beneficiaries choose from in the pre-assessment.
+-- The main objectives beneficiaries choose from in the pre-assessment.
 --
 -- Starting data every copy of iELEVATE needs. It's already in
 -- ..\setup_fresh_database.sql; import tables\program_goals.sql first if you use this file on its own.

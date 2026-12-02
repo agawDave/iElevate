@@ -78,7 +78,7 @@ function BeneficiaryDetail({ id, onChat }) {
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent-600">Learning plan</h3>
         <dl>
-          <DetailRow label="Main goal">{data.goal_label}</DetailRow>
+          <DetailRow label="Main objective">{data.goal_label}</DetailRow>
           <DetailRow label="Pre-assessment taken">{formatDate(data.skill_check_at)}</DetailRow>
           <DetailRow label="Device / internet">{[data.device_access, data.internet_access].filter(Boolean).join(' · ')}</DetailRow>
           <DetailRow label="Learning modes">{data.learning_modes.join(', ').replace(/_/g, '-')}</DetailRow>

@@ -6,8 +6,9 @@ const {
   validateSubmission,
   scoreSubmission,
 } = require('../lib/elevateSkillCheck');
-// The offered modules (tasks, goals, prerequisites) and the admin's main goals.
-const { loadProgramTopics, loadGoals } = require('../lib/programPhases');
+// The offered modules (tasks, prerequisites), the admin's main objectives
+// ("goals" in the code) and each objective's questions.
+const { loadProgramTopics, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
 
 async function requireBeneficiary(req, res) {
   const [users] = await pool.query("SELECT user_type FROM users WHERE id = ? AND status = 'active'", [req.user.id]);
@@ -30,8 +31,8 @@ async function topicsToAsk(userId) {
 }
 
 async function getQuestionnaire(req, res) {
-  const [topics, goals] = await Promise.all([topicsToAsk(req.user.id), loadGoals()]);
-  res.json({ success: true, data: publicQuestionnaire(topics, goals) });
+  const [topics, goals, questions] = await Promise.all([topicsToAsk(req.user.id), loadGoals(), loadObjectiveQuestions()]);
+  res.json({ success: true, data: publicQuestionnaire(topics, goals, questions) });
 }
 
 // The learner's latest attempt: Part A answers plus one result per topic.
@@ -88,10 +89,10 @@ async function getMySkillCheck(req, res) {
 
 async function submitSkillCheck(req, res) {
   if (!(await requireBeneficiary(req, res))) return;
-  const [topics, goals] = await Promise.all([topicsToAsk(req.user.id), loadGoals()]);
-  const { value, error } = validateSubmission(req.body, topics, goals);
+  const [topics, goals, questions] = await Promise.all([topicsToAsk(req.user.id), loadGoals(), loadObjectiveQuestions()]);
+  const { value, error } = validateSubmission(req.body, topics, goals, questions);
   if (error) return res.status(400).json({ success: false, message: error });
-  const results = scoreSubmission(value, topics, goals);
+  const results = scoreSubmission(value, topics, goals, questions);
   const { profile } = value;
 
   const connection = await pool.getConnection();

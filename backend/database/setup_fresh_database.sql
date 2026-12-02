@@ -23,7 +23,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ============================================================================
--- Tables (33)
+-- Tables (34)
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -497,6 +497,23 @@ CREATE TABLE `module_test_questions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
+-- objective_questions: The pre-assessment questions under each main objective, written by the admin: each is rated Never / With help / On my own and checks one module; a module's ratings are averaged to place the beneficiary.
+-- ----------------------------------------------------------------------------
+CREATE TABLE `objective_questions` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `goal_value` varchar(30) NOT NULL,
+  `module_id` int(10) unsigned NOT NULL,
+  `prompt` varchar(200) NOT NULL,
+  `sort_order` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_objective_questions_goal` (`goal_value`,`sort_order`),
+  KEY `fk_objective_question_module` (`module_id`),
+  CONSTRAINT `fk_objective_question_goal` FOREIGN KEY (`goal_value`) REFERENCES `program_goals` (`value`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_objective_question_module` FOREIGN KEY (`module_id`) REFERENCES `learning_modules` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
 -- portfolio_items: What beneficiaries add to their portfolio: projects, awards, photos, licenses, trainings and letters.
 -- ----------------------------------------------------------------------------
 CREATE TABLE `portfolio_items` (
@@ -519,7 +536,7 @@ CREATE TABLE `portfolio_items` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- program_goals: The answers to the pre-assessment's "What is your main goal in joining ELEVATE?" question, managed by the admin; modules list the goals that need them (learning_modules.goal_tracks), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal goals leave it empty).
+-- program_goals: The main objectives: the answers to the pre-assessment's "What is your main objective in joining ELEVATE?" question, managed by the admin; each has its questions (objective_questions), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).
 -- ----------------------------------------------------------------------------
 CREATE TABLE `program_goals` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -798,11 +815,36 @@ INSERT INTO `program_phases` (`number`, `name`, `year`, `created_by`, `created_a
 INSERT INTO `program_phases` (`number`, `name`, `year`, `created_by`, `created_at`) VALUES (3,'Digital Marketing and Entrepreneurship',NULL,NULL,'2026-11-22 19:12:44');
 INSERT INTO `program_phases` (`number`, `name`, `year`, `created_by`, `created_at`) VALUES (4,'gaming',2026,5,'2026-11-23 20:52:52');
 
--- program_goals: The main goals beneficiaries choose from in the pre-assessment.
+-- program_goals: The main objectives beneficiaries choose from in the pre-assessment.
 INSERT INTO `program_goals` (`id`, `value`, `label`, `start_phase`) VALUES (1,'job','Get hired for an office or BPO job',NULL);
 INSERT INTO `program_goals` (`id`, `value`, `label`, `start_phase`) VALUES (2,'freelance','Work from home as a freelancer or virtual assistant',NULL);
 INSERT INTO `program_goals` (`id`, `value`, `label`, `start_phase`) VALUES (3,'business','Start or grow my own online business',NULL);
 INSERT INTO `program_goals` (`id`, `value`, `label`, `start_phase`) VALUES (4,'undecided','Not sure yet',1);
+
+-- objective_questions: The pre-assessment questions under each main objective, each checking one module.
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (1,'job',95,'Turn on a computer, use the mouse and keyboard, and save and find files',1,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (2,'freelance',95,'Turn on a computer, use the mouse and keyboard, and save and find files',1,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (3,'business',95,'Turn on a computer, use the mouse and keyboard, and save and find files',1,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (4,'job',96,'Write and format a document in Google Docs or MS Word',2,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (5,'freelance',96,'Write and format a document in Google Docs or MS Word',2,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (6,'job',97,'Make a slide presentation in Google Slides or PowerPoint',3,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (7,'freelance',97,'Make a slide presentation in Google Slides or PowerPoint',3,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (8,'job',98,'Organize data and use simple formulas in Google Sheets or Excel',4,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (9,'freelance',98,'Organize data and use simple formulas in Google Sheets or Excel',4,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (10,'business',98,'Organize data and use simple formulas in Google Sheets or Excel',2,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (11,'job',99,'Search the internet and send emails with attachments in Gmail',5,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (12,'freelance',99,'Search the internet and send emails with attachments in Gmail',5,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (13,'business',99,'Search the internet and send emails with attachments in Gmail',3,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (14,'job',100,'Answer job interview questions in English',6,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (15,'freelance',100,'Answer job interview questions in English',6,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (16,'freelance',101,'Explain what freelancing is and how freelancers get paid',7,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (17,'freelance',102,'Create a profile and apply for work on a site like Upwork or OnlineJobs.ph',8,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (18,'freelance',103,'Set up a device, internet and tools for working from home',9,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (19,'freelance',104,'Build or edit a simple website in WordPress',10,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (20,'freelance',105,'Do virtual-assistant tasks such as managing a client’s email and schedule',11,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (21,'business',117,'Explain how digital marketing helps a small business sell.',4,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (22,'business',118,'Make social media posts that promote a product',5,'2026-12-02 21:05:01');
+INSERT INTO `objective_questions` (`id`, `goal_value`, `module_id`, `prompt`, `sort_order`, `created_at`) VALUES (23,'business',119,'Write a simple business plan for selling online',6,'2026-12-02 21:05:01');
 
 SET FOREIGN_KEY_CHECKS = 1;
 -- Done. Next: sign up in the app, then make your account the admin (see README.md).

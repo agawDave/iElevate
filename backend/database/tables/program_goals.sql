@@ -1,5 +1,5 @@
 -- Table: program_goals
--- The answers to the pre-assessment's "What is your main goal in joining ELEVATE?" question, managed by the admin; modules list the goals that need them (learning_modules.goal_tracks), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal goals leave it empty).
+-- The main objectives: the answers to the pre-assessment's "What is your main objective in joining ELEVATE?" question, managed by the admin; each has its questions (objective_questions), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).
 --
 -- One table of the iELEVATE database (ielevate_db), structure only. To set up
 -- the database, import ..\setup_fresh_database.sql: it has every table in one file.

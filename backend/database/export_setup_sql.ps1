@@ -44,8 +44,9 @@ $about = @{
   module_skills                = 'Which skill each ELEVATE topic teaches (links learning_modules to skills).'
   module_test_attempts         = "Beneficiaries' pre-test and post-test scores, each with a copy of the questions as they were."
   module_test_questions        = 'The pre-test and post-test questions a specialist writes for a topic.'
+  objective_questions          = 'The pre-assessment questions under each main objective, written by the admin: each is rated Never / With help / On my own and checks one module; a module''s ratings are averaged to place the beneficiary.'
   module_prerequisites         = 'Which modules a module needs first (a topic waits as "next up" until the beneficiary can do them).'
-  program_goals                = 'The answers to the pre-assessment''s "What is your main goal in joining ELEVATE?" question, managed by the admin; modules list the goals that need them (learning_modules.goal_tracks), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal goals leave it empty).'
+  program_goals                = 'The main objectives: the answers to the pre-assessment''s "What is your main objective in joining ELEVATE?" question, managed by the admin; each has its questions (objective_questions), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).'
   program_phases               = 'The ELEVATE phases: number, name and the year each was created (its modules have learning_modules.phase).'
   portfolio_items              = 'What beneficiaries add to their portfolio: projects, awards, photos, licenses, trainings and letters.'
   skill_categories             = 'Groups of skills: the ELEVATE phases.'
@@ -65,7 +66,8 @@ $reference = [ordered]@{
   module_skills    = @{ about = 'Which skill each ELEVATE topic teaches.' }
   module_prerequisites = @{ about = 'Which modules a module needs first.' }
   program_phases       = @{ about = 'The ELEVATE phases, with the year each was created.' }
-  program_goals        = @{ about = 'The main goals beneficiaries choose from in the pre-assessment.' }
+  program_goals        = @{ about = 'The main objectives beneficiaries choose from in the pre-assessment.' }
+  objective_questions  = @{ about = 'The pre-assessment questions under each main objective, each checking one module.' }
 }
 
 # Database settings from backend\.env (the password stays in this process only).
