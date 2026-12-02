@@ -43,9 +43,9 @@ function SendOutput({ activityId, replacing, onSent }) {
   );
 }
 
-// The module's activities on the learner's materials step: what to make, the
-// file to download first, and their output. A rated output shows its rubric
-// and comment, and it's in their portfolio.
+// The module's activities (their own step, between the materials and the
+// post-test): what to make, the file to download first, and the learner's
+// output. A rated output shows its rubric and comment, and it's in their portfolio.
 export default function LearnerActivities({ activities, firstName, completed, onChange }) {
   const [notice, setNotice] = useState('');
   if (!activities?.length) return null;
@@ -58,14 +58,11 @@ export default function LearnerActivities({ activities, firstName, completed, on
   }
 
   return (
-    <section className="mt-6 border-t border-stone-100 pt-5" aria-labelledby="activities-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 id="activities-heading" className="text-base font-semibold text-slate-900">Activities</h4>
-        <p className="text-xs text-slate-500">{sent} of {activities.length} sent · {rated} rated</p>
-      </div>
-      <p className="mt-0.5 text-sm text-slate-600">
+    <section aria-label="Activities">
+      <p className="text-sm text-slate-600">
         Make each one and upload your output. {firstName} rates it, and rated outputs go into your <Link to="/portfolio" className="font-medium text-brand-600 hover:underline">portfolio</Link>.
       </p>
+      <p className="mt-1 text-xs text-slate-500">{sent} of {activities.length} sent · {rated} rated</p>
       {notice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
       <ol className="mt-3 space-y-3">
         {activities.map((activity, index) => {

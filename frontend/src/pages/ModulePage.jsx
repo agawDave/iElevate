@@ -235,6 +235,30 @@ function MaterialsStep({ count, active, locked, onClick }) {
   );
 }
 
+// The Activities pill, between the materials and the post-test: outputs sent
+// out of the activities, green once every output is rated.
+// locked: the pre-test comes first.
+function ActivitiesStep({ activities, active, locked, onClick }) {
+  const sent = activities.filter((activity) => activity.output).length;
+  const allRated = activities.every((activity) => activity.output?.ratedAt);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'step' : undefined}
+      title={locked ? 'Opens after you take the pre-test' : undefined}
+      className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition ${active ? 'ring-2 ring-brand-600 ring-offset-2' : ''} ${
+        allRated ? 'bg-emerald-600 text-white'
+          : locked ? 'border border-dashed border-stone-300 bg-stone-50 text-slate-400'
+            : 'border border-brand-600 bg-white text-brand-700 hover:bg-brand-50'
+      }`}
+    >
+      {allRated && <LineIcon name="check" strokeWidth={2.5} />}
+      Activities {sent}/{activities.length}
+    </button>
+  );
+}
+
 // The face-to-face sessions the specialist set on this topic. Learners get a
 // notification when one is set, and say they'll attend to save their seat.
 function FaceToFaceSessions({ sessions, firstName, onChange }) {
@@ -309,7 +333,7 @@ export default function ModulePage() {
   const [data, setData] = useState(null);
   const [resources, setResources] = useState([]);
   const [error, setError] = useState('');
-  const [current, setCurrent] = useState('materials'); // 'pre', 'materials' or 'post'
+  const [current, setCurrent] = useState('materials'); // 'pre', 'materials', 'activities' or 'post'
   const stepsRef = useRef(null); // the steps, for the header's next-step button
 
   const load = useCallback(async () => {
@@ -364,6 +388,7 @@ export default function ModulePage() {
   if (!data) return <AppLayout><SkeletonLines lines={8} label="Loading the module…" className="rounded-2xl border border-stone-200 bg-white p-6" /></AppLayout>;
 
   const { module, specialist, faceToFace, completed, test } = data;
+  const activities = data.activities || [];
   const firstName = specialist.name.split(' ')[0];
   const preFirst = Boolean(test?.preOpen);
   const postReady = Boolean(test?.postOpen);
@@ -417,14 +442,15 @@ export default function ModulePage() {
           <ol className="mb-4 flex flex-wrap items-center gap-2" aria-label="Steps">
             {test && <li><TestStep kind="pre" attempt={test.pre} active={current === 'pre'} onClick={() => setCurrent('pre')} /></li>}
             <li><MaterialsStep count={resources.length} active={current === 'materials'} locked={preFirst} onClick={() => setCurrent('materials')} /></li>
+            {activities.length > 0 && <li><ActivitiesStep activities={activities} active={current === 'activities'} locked={preFirst} onClick={() => setCurrent('activities')} /></li>}
             {test && <li><TestStep kind="post" attempt={test.post} active={current === 'post'} locked={!test.post && !postReady} onClick={() => setCurrent('post')} /></li>}
           </ol>
 
-          {current === 'materials' && preFirst && (
+          {(current === 'materials' || current === 'activities') && preFirst && (
             <article className="rounded-2xl border border-stone-200 bg-white p-6">
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{current === 'activities' ? 'Activities' : 'Materials'} from {firstName}</p>
               <h3 className="mb-2 mt-1 text-lg font-semibold text-slate-900">Take the pre-test first</h3>
-              <p className="text-sm text-slate-600">The materials{data.activities?.length ? ' and activities' : ''} open once you&apos;ve taken the pre-test. It shows what you already know before you start, so it&apos;s fine not to know the answers yet.</p>
+              <p className="text-sm text-slate-600">The {current === 'activities' ? 'activities' : 'materials'} open once you&apos;ve taken the pre-test. It shows what you already know before you start, so it&apos;s fine not to know the answers yet.</p>
               <button type="button" onClick={() => goTo('pre')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the pre-test →</button>
             </article>
           )}
@@ -433,11 +459,25 @@ export default function ModulePage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
               <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">Study these before the post-test</h3>
               <MaterialsList resources={resources} />
-              <LearnerActivities activities={data.activities} firstName={firstName} completed={completed} onChange={refresh} />
+              {activities.length > 0 && (
+                <button type="button" onClick={() => setCurrent('activities')} className="mt-4 rounded-lg border border-brand-600 bg-white px-5 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                  Go to the activities →
+                </button>
+              )}
               {postReady && (
                 <button type="button" onClick={() => goTo('post')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test →</button>
               )}
               {canFinish && <FinishStudying onFinish={finishStudying} note="When you’ve gone through all the materials, take the post-test to show what you learned." />}
+            </article>
+          )}
+          {current === 'activities' && !preFirst && (
+            <article className="rounded-2xl border border-stone-200 bg-white p-6">
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Activities from {firstName}</p>
+              <h3 className="mb-1 mt-1 text-lg font-semibold text-slate-900">Make it, then upload your output</h3>
+              <LearnerActivities activities={activities} firstName={firstName} completed={completed} onChange={refresh} />
+              {postReady && (
+                <button type="button" onClick={() => goTo('post')} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test →</button>
+              )}
             </article>
           )}
           {(current === 'pre' || current === 'post') && test && (
@@ -454,7 +494,7 @@ export default function ModulePage() {
               onTaken={refresh}
             />
           )}
-          {!test && current !== 'materials' && (
+          {!test && (current === 'pre' || current === 'post') && (
             <div className="rounded-2xl border border-stone-200 bg-white"><EmptyState icon="pencil" compact title="No pre-test yet">{firstName} hasn&apos;t added the pre-test and post-test yet.</EmptyState></div>
           )}
         </section>
