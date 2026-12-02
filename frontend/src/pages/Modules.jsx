@@ -123,7 +123,7 @@ function SpecialistChoices({ options, topicHours, busy, onApply }) {
   );
 }
 
-function LearnerCard({ module, conversation, stage, options, progress, applyingTo, waiting, onApply, onCancel, onChat, onMaterials }) {
+function LearnerCard({ module, conversation, stage, options, progress, applyingTo, waiting, onApply, onCancel, onChat, onMaterials, onViewCertificate }) {
   const specialist = module.specialistName || conversation?.otherUserName;
   const specialistFirst = (specialist || '').split(' ')[0];
   const unread = conversation?.unreadCount || 0;
@@ -183,7 +183,7 @@ function LearnerCard({ module, conversation, stage, options, progress, applyingT
       <div className="mt-auto flex flex-wrap items-center gap-2">
         {moduleButton}
         {stage === 'completed' && conversation?.certificateHasFile && (
-          <button type="button" onClick={() => openCertificate(conversation.certificateId)} className={buttonStyles.green}>View certificate</button>
+          <button type="button" onClick={() => onViewCertificate(conversation.certificateId)} className={buttonStyles.green}>View certificate</button>
         )}
         <span className="ml-auto flex flex-wrap gap-1">
           {conversation && (
@@ -502,6 +502,14 @@ export default function Modules() {
       setBusy('');
     }
   }
+  async function viewCertificate(certificateId) {
+    setError('');
+    try {
+      await openCertificate(certificateId);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to open the certificate.');
+    }
+  }
   const apply = (module, option) => act(`apply-${module.id}-${option.specialistId}`,
     () => axiosClient.post(`/elevate/applications/${module.id}`, { specialistId: option.specialistId }));
   async function cancelApplication(module) {
@@ -561,6 +569,7 @@ export default function Modules() {
             onCancel={cancelApplication}
             onChat={openChat}
             onMaterials={setMaterialsFor}
+            onViewCertificate={viewCertificate}
           />
         )}
       />
@@ -667,7 +676,7 @@ export default function Modules() {
                 actions={(
                   <>
                     {tab === 'completed' && item.certificateHasFile && (
-                      <button type="button" onClick={() => openCertificate(item.certificateId)} className={buttonStyles.outline}>View certificate</button>
+                      <button type="button" onClick={() => viewCertificate(item.certificateId)} className={buttonStyles.outline}>View certificate</button>
                     )}
                     {tab === 'ongoing' && canOpenPost(item) && (
                       <button type="button" disabled={Boolean(busy)} onClick={() => openPostTest(item)} className={buttonStyles.green}>
