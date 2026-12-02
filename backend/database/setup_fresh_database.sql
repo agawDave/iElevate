@@ -689,6 +689,8 @@ CREATE TABLE `users` (
   `work_status` enum('unemployed','employed','self_employed','student') DEFAULT NULL,
   `civil_status` enum('single','married','widowed','separated') DEFAULT NULL,
   `education` enum('elementary','high_school','senior_high','vocational','college_level','college_graduate','postgraduate') DEFAULT NULL,
+  `education_course` varchar(190) DEFAULT NULL,
+  `education_year` smallint(5) unsigned DEFAULT NULL,
   `sector_tags` varchar(200) DEFAULT NULL,
   `country` varchar(80) DEFAULT NULL,
   `region_code` char(2) DEFAULT NULL,

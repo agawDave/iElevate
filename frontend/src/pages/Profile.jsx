@@ -6,6 +6,7 @@ import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import PlaceFields, { placeError, placeFromProfile, placeHasData, placePayload } from '../components/PlaceFields';
 import LineIcon from '../components/ui/LineIcon';
+import { EDUCATION_OPTIONS } from '../lib/profileLabels';
 
 // Profile = who the person is (demographic and contact data). Everything used
 // for matching lives on "My Learning Plan" / "My Teaching Plan".
@@ -61,6 +62,9 @@ function formFrom(data) {
     workStatus: data?.work_status || '',
     mobileNumber: data?.mobile_number || '',
     schoolOrOrg: data?.school_or_org || '',
+    education: data?.education || '',
+    educationCourse: data?.education_course || '',
+    educationYear: data?.education_year ? String(data.education_year) : '',
     bio: data?.bio || '',
   };
 }
@@ -157,6 +161,11 @@ export default function Profile() {
     }
     const problem = placeError(form.place, isBeneficiary);
     if (problem) return setError(problem);
+    const year = form.educationYear.trim();
+    const thisYear = new Date().getFullYear();
+    if (year && (!/^\d{4}$/.test(year) || Number(year) < 1940 || Number(year) > thisYear)) {
+      return setError(`Enter the year you graduated or last attended, from 1940 to ${thisYear}.`);
+    }
     setSaving(true);
     setError('');
     setMessage('');
@@ -172,6 +181,11 @@ export default function Profile() {
       }
       formData.append('mobileNumber', form.mobileNumber.trim());
       formData.append('schoolOrOrg', form.schoolOrOrg.trim());
+      if (isBeneficiary) {
+        formData.append('education', form.education);
+        formData.append('educationCourse', form.educationCourse.trim());
+        formData.append('educationYear', form.educationYear.trim());
+      }
       formData.append('bio', form.bio);
       if (avatarFile) formData.append('avatar', avatarFile);
       await axiosClient.patch('/users/me', formData);
@@ -193,8 +207,9 @@ export default function Profile() {
     ['Current work', Boolean(form.workStatus)],
     ['Mobile number', Boolean(form.mobileNumber.trim())],
     ['Address', placeHasData(form.place)],
+    isBeneficiary && ['Educational background', Boolean(form.education)],
     ['Short bio', Boolean(form.bio.trim())],
-  ];
+  ].filter(Boolean);
   const missing = checklist.filter(([, done]) => !done).map(([label]) => label);
   const percent = Math.round(((checklist.length - missing.length) / checklist.length) * 100);
   const photo = avatarPreview || profile?.avatar_url;
@@ -292,11 +307,35 @@ export default function Profile() {
               <PlaceFields value={form.place} onChange={(place) => update({ place })} idPrefix="profile-place" />
             </Card>
 
+            {isBeneficiary && (
+              <Card title="Educational background" description="Your highest schooling. It helps your specialist plan your lessons, and it's counted in the ELEVATE program reports.">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Highest educational attainment" htmlFor="profile-education">
+                    <select id="profile-education" value={form.education} onChange={(e) => update({ education: e.target.value })} className={inputClass}>
+                      <option value="">Choose…</option>
+                      {EDUCATION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Year graduated or last attended" htmlFor="profile-education-year">
+                    <input id="profile-education-year" type="number" inputMode="numeric" min={1940} max={new Date().getFullYear()} value={form.educationYear} onChange={(e) => update({ educationYear: e.target.value })} placeholder="e.g. 2019" className={inputClass} />
+                  </Field>
+                  <Field label="Last school attended" htmlFor="profile-org">
+                    <input id="profile-org" value={form.schoolOrOrg} onChange={(e) => update({ schoolOrOrg: e.target.value })} maxLength={190} placeholder="e.g. Asturias National High School" className={inputClass} />
+                  </Field>
+                  <Field label="Course, strand or track" htmlFor="profile-education-course" hint="Leave empty if it doesn't apply.">
+                    <input id="profile-education-course" value={form.educationCourse} onChange={(e) => update({ educationCourse: e.target.value })} maxLength={190} placeholder="e.g. BS Information Technology, or ICT strand" className={inputClass} />
+                  </Field>
+                </div>
+              </Card>
+            )}
+
             <Card title="About you">
               <div className="grid gap-5">
-                <Field label="School or organization" htmlFor="profile-org">
-                  <input id="profile-org" value={form.schoolOrOrg} onChange={(e) => update({ schoolOrOrg: e.target.value })} maxLength={190} className={inputClass} />
-                </Field>
+                {!isBeneficiary && (
+                  <Field label="School or organization" htmlFor="profile-org">
+                    <input id="profile-org" value={form.schoolOrOrg} onChange={(e) => update({ schoolOrOrg: e.target.value })} maxLength={190} className={inputClass} />
+                  </Field>
+                )}
                 <Field label="Short bio" htmlFor="profile-bio">
                   <textarea id="profile-bio" rows="3" value={form.bio} onChange={(e) => update({ bio: e.target.value })} maxLength={1000} placeholder="Tell people a little about yourself" className={`${inputClass} resize-y`} />
                 </Field>

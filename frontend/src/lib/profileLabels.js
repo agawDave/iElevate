@@ -10,7 +10,24 @@ export const WORK_LABELS = {
   student: 'Student',
 };
 
-export const BAND_LABELS = { beginner: 'Beginner', developing: 'Developing', proficient: 'Proficient', strong: 'Strong' };
+// Highest educational attainment (users.education), in order.
+export const EDUCATION_OPTIONS = [
+  { value: 'elementary', label: 'Elementary' },
+  { value: 'high_school', label: 'High school (Junior high)' },
+  { value: 'senior_high', label: 'Senior high school' },
+  { value: 'vocational', label: 'Vocational / TESDA' },
+  { value: 'college_level', label: 'College level (not finished)' },
+  { value: 'college_graduate', label: 'College graduate' },
+  { value: 'postgraduate', label: 'Postgraduate' },
+];
+export const EDUCATION_LABELS = Object.fromEntries(EDUCATION_OPTIONS.map((option) => [option.value, option.label]));
+
+// "College graduate · BS Information Technology · 2019"
+export function educationText({ education, educationCourse, educationYear }) {
+  return [EDUCATION_LABELS[education], educationCourse, educationYear].filter(Boolean).join(' · ');
+}
+
+export const BAND_LABELS ={ beginner: 'Beginner', developing: 'Developing', proficient: 'Proficient', strong: 'Strong' };
 
 export const BAND_STYLES = {
   beginner: 'bg-amber-50 text-amber-800',

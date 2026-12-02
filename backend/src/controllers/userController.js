@@ -16,6 +16,8 @@ const { PH_REGION_CODES, PHILIPPINES, findProvince, findCity, findBarangay, live
 const SEX_VALUES = ['female', 'male', 'prefer_not_to_say'];
 const WORK_STATUS_VALUES = ['unemployed', 'employed', 'self_employed', 'student'];
 const CIVIL_STATUS_VALUES = ['single', 'married', 'widowed', 'separated'];
+// Educational background: the highest level attained (users.education).
+const EDUCATION_VALUES = ['elementary', 'high_school', 'senior_high', 'vocational', 'college_level', 'college_graduate', 'postgraduate'];
 const MAX_PLACE_LENGTH = 100;
 
 function ageFrom(birthdate) {
@@ -34,6 +36,7 @@ async function getMyProfile(req, res) {
     `SELECT u.id, u.full_name, u.email, u.avatar_url, u.bio, u.school_or_org, u.wallet_address,
             u.user_type, u.created_at, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
             u.work_status, u.civil_status, u.mobile_number,
+            u.education, u.education_course, u.education_year,
             u.country, u.region_code, u.state_region, u.province, u.city, c.barangay
      FROM users u
      LEFT JOIN user_learning_circumstances c ON c.user_id = u.id
@@ -141,6 +144,25 @@ function readProfileFields(body) {
     const value = text('civilStatus') || null;
     if (value !== null && !CIVIL_STATUS_VALUES.includes(value)) return { error: 'Choose a valid civil status.' };
     fields.civil_status = value;
+  }
+  if (has('education')) {
+    const value = text('education') || null;
+    if (value !== null && !EDUCATION_VALUES.includes(value)) return { error: 'Choose a valid educational attainment.' };
+    fields.education = value;
+  }
+  if (has('educationCourse')) {
+    const value = text('educationCourse') || null;
+    if (value !== null && (typeof value !== 'string' || value.length > 190)) return { error: 'Keep the course or strand under 190 characters.' };
+    fields.education_course = value;
+  }
+  if (has('educationYear')) {
+    const raw = text('educationYear');
+    const value = raw === '' || raw === null ? null : Number(raw);
+    const thisYear = new Date().getFullYear();
+    if (value !== null && (!Number.isInteger(value) || value < 1940 || value > thisYear)) {
+      return { error: `Enter the year you graduated or last attended, from 1940 to ${thisYear}.` };
+    }
+    fields.education_year = value;
   }
   if (has('mobileNumber')) {
     const value = text('mobileNumber') || null;

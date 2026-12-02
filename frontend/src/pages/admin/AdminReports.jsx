@@ -6,7 +6,7 @@ import { headerPrimaryClass } from '../../components/layout/PageHeader';
 import { AdminHeader, HeaderTabs, clearButtonClass, filterInputClass, filterLabelClass } from '../../components/admin/Directory';
 import axiosClient from '../../api/axiosClient';
 import { WeeklyTrendChart } from '../../components/charts/PipelineCharts';
-import { BAND_LABELS, SEX_LABELS } from '../../lib/profileLabels';
+import { BAND_LABELS, EDUCATION_LABELS, SEX_LABELS } from '../../lib/profileLabels';
 import { csvDate, downloadCsv } from '../../lib/csv';
 
 // Chart colors from the site's navy / orange / green, plus a light blue and a
@@ -565,6 +565,10 @@ export default function AdminReports() {
                   { label: 'Age', value: (row) => row.age ?? '' },
                   { label: 'Email', value: (row) => row.email },
                   { label: 'Mobile', value: (row) => row.mobile },
+                  { label: 'Highest educational attainment', value: (row) => EDUCATION_LABELS[row.education] || '' },
+                  { label: 'Course or strand', value: (row) => row.educationCourse },
+                  { label: 'Year graduated or last attended', value: (row) => row.educationYear ?? '' },
+                  { label: 'Last school attended', value: (row) => row.school },
                   { label: 'Main goal', value: (row) => row.goal },
                   { label: 'Topics in progress', value: (row) => row.ongoing },
                   { label: 'Topics completed', value: (row) => row.completed },
@@ -589,6 +593,15 @@ export default function AdminReports() {
                     ),
                   },
                   { label: 'Sex · Age', render: (row) => <span className="whitespace-nowrap text-slate-600">{[SEX_LABELS[row.sex], row.age].filter(Boolean).join(' · ') || '—'}</span> },
+                  {
+                    label: 'Education',
+                    render: (row) => (
+                      <>
+                        <p className="text-slate-700">{EDUCATION_LABELS[row.education] || '—'}</p>
+                        {(row.educationCourse || row.educationYear) && <p className="text-xs text-slate-500">{[row.educationCourse, row.educationYear].filter(Boolean).join(' · ')}</p>}
+                      </>
+                    ),
+                  },
                   { label: 'Contact', render: (row) => <><p className="text-slate-700">{row.mobile || '—'}</p><p className="break-all text-xs text-slate-500">{row.email}</p></> },
                   { label: 'Topics', render: (row) => <span className="whitespace-nowrap text-slate-600">{row.ongoing} in progress · {row.completed} completed</span> },
                   { label: 'Joined', render: (row) => <span className="whitespace-nowrap">{shortDate(row.joinedAt)}</span> },
