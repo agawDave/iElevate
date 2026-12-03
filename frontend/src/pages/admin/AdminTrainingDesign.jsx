@@ -47,24 +47,50 @@ function ModuleRow({ module, goalLabels, onEdit, onMove, first, last }) {
 
 function PhaseCard({ phase, modules = phase.modules, goalLabels, searching = false, open, onToggle, onAddModule, onEditModule, onMove, onEditPhase, onDeletePhase }) {
   const visible = phase.modules.filter((module) => !module.hidden);
-  const hours = visible.reduce((sum, module) => sum + module.hours, 0);
+  const moduleHours = visible.reduce((sum, module) => sum + module.hours, 0);
+  const period = periodText(phase.periodStart, phase.periodEnd);
+  const completed = phase.status === 'completed';
   return (
-    <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+    <section className={`overflow-hidden rounded-2xl border border-stone-200 ${completed ? 'bg-stone-50' : 'bg-white'}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-4">
         <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-left">
           <span className="w-3 text-xs text-slate-400" aria-hidden="true">{open ? '▾' : '▸'}</span>
-          <h2 className="text-base font-extrabold text-brand-800">Phase {phase.number} · {phase.name}</h2>
-          {phase.year
-            ? <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-700">{phase.year}</span>
-            : <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">Year not set</span>}
+          <h2 className={`text-base font-extrabold ${completed ? 'text-slate-500' : 'text-brand-800'}`}>Phase {phase.number} · {phase.name}</h2>
+          {completed
+            ? <span className="rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-bold text-slate-600">Completed</span>
+            : <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">Ongoing</span>}
+          {period
+            ? <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-700">{period}</span>
+            : phase.year
+              ? <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-700">{phase.year}</span>
+              : <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">Period not set</span>}
         </button>
         <span className="ml-auto text-xs tabular-nums text-slate-500">
-          {plural(visible.length, 'module', 'modules')}{phase.modules.length > visible.length ? ` · ${phase.modules.length - visible.length} hidden` : ''} · {hours} hours
+          {plural(visible.length, 'module', 'modules')}{phase.modules.length > visible.length ? ` · ${phase.modules.length - visible.length} hidden` : ''} · {phase.hours ?? moduleHours} hours
         </span>
         <button type="button" onClick={onEditPhase} className="text-xs font-semibold text-brand-600 hover:underline">Edit phase</button>
       </div>
       {open && (
         <div className="border-t border-stone-100 px-5 pb-5">
+          {completed && <p className="mt-4 rounded-lg bg-stone-100 px-3 py-2 text-sm text-slate-600">Completed: beneficiaries and specialists don&apos;t see this phase or its modules. Anyone still learning one keeps their progress. Edit the phase to make it ongoing again.</p>}
+          {(phase.mainObjective || phase.specificObjectives?.length > 0) && (
+            <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+              {phase.mainObjective && (
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Main objective</h3>
+                  <p className="mt-1 whitespace-pre-line text-slate-700">{phase.mainObjective}</p>
+                </div>
+              )}
+              {phase.specificObjectives?.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Specific objectives</h3>
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-700">
+                    {phase.specificObjectives.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}
+                  </ol>
+                </div>
+              )}
+            </div>
+          )}
           {modules.length ? (
             <ul className="mt-4 rounded-xl border border-stone-200">
               {modules.map((module, index) => (
@@ -234,26 +260,36 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
   );
 }
 
-// Add a phase (it gets the next number) or edit one's name and year.
+// Add a phase (it gets the next number) or edit one: title, status, hours,
+// inclusive period, main objective and specific objectives.
 function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
-  const [name, setName] = useState(phase?.name || '');
-  const [year, setYear] = useState(phase ? (phase.year ?? '') : new Date().getFullYear());
+  const thisYear = new Date().getFullYear();
+  const [form, setForm] = useState(() => ({
+    name: phase?.name || '',
+    status: phase?.status || 'ongoing',
+    hours: phase?.hours ?? '',
+    periodStart: phase ? (phase.periodStart || '') : `${thisYear}-01`,
+    periodEnd: phase ? (phase.periodEnd || '') : `${thisYear}-12`,
+    mainObjective: phase?.mainObjective || '',
+    specificObjectives: phase?.specificObjectives?.length ? phase.specificObjectives : [''],
+  }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const number = phase ? phase.number : nextNumber;
-
-  useEffect(() => {
-    const onKey = (event) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const update = (changes) => setForm((previous) => ({ ...previous, ...changes }));
+  const setSpecific = (index, value) => update({ specificObjectives: form.specificObjectives.map((item, i) => (i === index ? value : item)) });
+  const moduleHours = (phase?.modules || []).filter((module) => !module.hidden).reduce((sum, module) => sum + module.hours, 0);
 
   async function save(event) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
     setError('');
-    const body = { name, year: year === '' ? null : Number(year) };
+    const body = {
+      ...form,
+      hours: form.hours === '' ? null : Number(form.hours),
+      specificObjectives: form.specificObjectives.map((item) => item.trim()).filter(Boolean),
+    };
     try {
       const response = phase
         ? await axiosClient.patch(`/admin/training-design/phases/${phase.number}`, body)
@@ -266,26 +302,78 @@ function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-labelledby="phase-dialog-title">
-      <button type="button" tabIndex={-1} aria-label="Close" onClick={onClose} className="fade-enter absolute inset-0 cursor-default bg-slate-900/40" />
-      <form onSubmit={save} className="pop-enter relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <div>
-          <h2 id="phase-dialog-title" className="text-lg font-bold text-slate-900">{phase ? `Edit Phase ${number}` : `Add Phase ${number}`}</h2>
-          {!phase && <p className="text-sm text-slate-500">A new phase of ELEVATE. Add its modules next, and specialists can pick them and make their own module for each.</p>}
+    <DetailPanel open title={phase ? `Edit Phase ${number}` : `Add Phase ${number}`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-4">
+        {!phase && <p className="text-sm text-slate-500">A new phase of ELEVATE. Add its modules next, and specialists can pick them and make their own module for each.</p>}
+        <label className="block text-sm font-medium text-slate-700">
+          Title
+          <input value={form.name} onChange={(event) => update({ name: event.target.value })} maxLength={120} placeholder="e.g. E-commerce and Online Selling" className={input} autoFocus />
+        </label>
+        <fieldset>
+          <legend className="text-sm font-medium text-slate-700">Status</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {[['ongoing', 'Ongoing', 'Shown to beneficiaries and specialists'], ['completed', 'Completed', 'Hidden from them; progress is kept']].map(([value, label, hint]) => (
+              <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm ${form.status === value ? 'border-brand-600 bg-brand-50' : 'border-stone-300 bg-white'}`}>
+                <input type="radio" name="phase-status" value={value} checked={form.status === value} onChange={() => update({ status: value })} className="mt-0.5 h-4 w-4 text-brand-600" />
+                <span><span className="font-semibold text-slate-800">{label}</span><span className="block text-xs text-slate-500">{hint}</span></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="grid gap-3 sm:grid-cols-[7rem_1fr_1fr]">
+          <label className="block text-sm font-medium text-slate-700">
+            No. of hours
+            <input type="number" min="1" max="5000" value={form.hours} onChange={(event) => update({ hours: event.target.value })} placeholder={moduleHours ? String(moduleHours) : 'e.g. 120'} className={input} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            Inclusive period: from
+            <input type="month" min="2000-01" max="2100-12" value={form.periodStart} onChange={(event) => update({ periodStart: event.target.value })} className={input} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            to
+            <input type="month" min={form.periodStart || '2000-01'} max="2100-12" value={form.periodEnd} onChange={(event) => update({ periodEnd: event.target.value })} className={input} />
+          </label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-          <label className="block text-sm font-medium text-slate-700">Phase name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="e.g. E-commerce and Online Selling" className={input} autoFocus /></label>
-          <label className="block text-sm font-medium text-slate-700">Year<input type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} placeholder="e.g. 2026" className={input} /></label>
-        </div>
-        <p className="-mt-2 text-xs text-slate-500">The year the phase was created. Leave it empty if you don’t know it yet.</p>
+        {phase && <p className="-mt-2 text-xs text-slate-500">Its visible modules add up to {plural(moduleHours, 'hour', 'hours')}.</p>}
+        <label className="block text-sm font-medium text-slate-700">
+          Main objective
+          <textarea value={form.mainObjective} onChange={(event) => update({ mainObjective: event.target.value })} rows={3} maxLength={1000} placeholder="What the phase as a whole sets out to achieve" className={input} />
+        </label>
+        <fieldset>
+          <legend className="text-sm font-medium text-slate-700">Specific objectives</legend>
+          <ol className="mt-1 space-y-2">
+            {form.specificObjectives.map((item, index) => (
+              <li key={index} className="flex items-center gap-2">
+                <span className="w-5 text-right text-xs tabular-nums text-slate-400">{index + 1}.</span>
+                <input value={item} onChange={(event) => setSpecific(index, event.target.value)} maxLength={300} placeholder="e.g. Create a professional online profile" aria-label={`Specific objective ${index + 1}`} className={input.replace('mt-1 ', '')} />
+                <button type="button" onClick={() => update({ specificObjectives: form.specificObjectives.filter((_, i) => i !== index) })} aria-label={`Remove specific objective ${index + 1}`} className="px-1 text-sm text-slate-400 hover:text-red-600">✕</button>
+              </li>
+            ))}
+          </ol>
+          {form.specificObjectives.length < 15 && (
+            <button type="button" onClick={() => update({ specificObjectives: [...form.specificObjectives, ''] })} className="mt-2 text-sm font-semibold text-brand-600 hover:underline">+ Add a specific objective</button>
+          )}
+        </fieldset>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-stone-50">Cancel</button>
+        <div className="flex gap-2 border-t border-stone-100 pt-4">
           <button type="submit" disabled={saving} className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-550 disabled:opacity-50">{saving ? 'Saving…' : phase ? 'Save phase' : `Add Phase ${number}`}</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-stone-50">Cancel</button>
         </div>
       </form>
-    </div>
+    </DetailPanel>
   );
+}
+
+const MONTH = new Intl.DateTimeFormat('en', { month: 'short' });
+// '2027-01' to '2027-12' -> "Jan–Dec 2027"; across years -> "Jun 2026–May 2027".
+function periodText(start, end) {
+  if (!start || !end) return '';
+  const toDate = (value) => new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, 1);
+  const [a, b] = [toDate(start), toDate(end)];
+  if (a.getFullYear() === b.getFullYear()) {
+    return start === end ? `${MONTH.format(a)} ${a.getFullYear()}` : `${MONTH.format(a)}–${MONTH.format(b)} ${a.getFullYear()}`;
+  }
+  return `${MONTH.format(a)} ${a.getFullYear()}–${MONTH.format(b)} ${b.getFullYear()}`;
 }
 
 // One main objective's pre-assessment questions: each is rated Never / With
@@ -536,8 +624,8 @@ export default function AdminTrainingDesign() {
   const offered = allModules.filter((module) => !module.hidden).length;
   const words = query.toLowerCase();
   const has = (texts) => texts.some((text) => String(text ?? '').toLowerCase().includes(words));
-  // A phase that matches (name, "Phase 4", year) shows all its modules; otherwise only the matching ones.
-  const phaseMatches = (phase) => has([`Phase ${phase.number}`, phase.name, phase.year]);
+  // A phase that matches (name, "Phase 4", year, period, status) shows all its modules; otherwise only the matching ones.
+  const phaseMatches = (phase) => has([`Phase ${phase.number}`, phase.name, phase.year, periodText(phase.periodStart, phase.periodEnd), phase.status]);
   const shown = phases
     .map((phase) => ({ phase, modules: phaseMatches(phase) ? phase.modules : phase.modules.filter((module) => has([module.title, module.task, module.description])) }))
     .filter(({ phase, modules }) => modules.length || phaseMatches(phase));

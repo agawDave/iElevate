@@ -9,7 +9,7 @@ const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssign
 // pre-assessment asks its task) and can be picked by specialists, who then make
 // their own module for it.
 
-const MAX = { title: 190, description: 500, task: 200, note: 255, name: 120, goal: 150, goals: 12 };
+const MAX = { title: 190, description: 500, task: 200, note: 255, name: 120, goal: 150, goals: 12, objective: 1000, specific: 300, specifics: 15 };
 const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 
 // Everything that ties a module (lm) to people besides learners: a specialist made a
@@ -58,12 +58,46 @@ function slugify(text) {
     .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 150) || 'module';
 }
 
-function readYear(value) {
+// A month of the inclusive period, 'YYYY-MM' (stored as that month's first day).
+function readMonth(value) {
   if (value === null || value === undefined || value === '') return { value: null };
-  const year = Number(value);
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) return { error: 'Enter a year from 2000 to 2100, or leave it empty.' };
-  return { value: year };
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(value));
+  if (!match || Number(match[1]) < 2000 || Number(match[1]) > 2100) return { error: 'Choose the months of the inclusive period (2000 to 2100).' };
+  return { value: `${match[0]}-01`, year: Number(match[1]) };
 }
+
+// A phase's details: title, status, planned hours, inclusive period (from and
+// to month), main objective and specific objectives.
+function readPhase(body) {
+  const input = body || {};
+  const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
+  if (name.length < 3 || name.length > MAX.name) return { error: `Give the phase a title (3 to ${MAX.name} characters).` };
+  const status = input.status === 'completed' ? 'completed' : 'ongoing';
+  let hours = null;
+  if (input.hours !== null && input.hours !== undefined && input.hours !== '') {
+    hours = Number(input.hours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 5000) return { error: 'The number of hours must be a whole number from 1 to 5000, or empty.' };
+  }
+  const start = readMonth(input.periodStart);
+  const end = readMonth(input.periodEnd);
+  if (start.error || end.error) return { error: start.error || end.error };
+  if (Boolean(start.value) !== Boolean(end.value)) return { error: 'Choose both months of the inclusive period (from and to), or neither.' };
+  if (start.value && end.value < start.value) return { error: 'The inclusive period has to end on or after the month it starts.' };
+  const mainObjective = typeof input.mainObjective === 'string' ? input.mainObjective.trim() : '';
+  if (mainObjective.length > MAX.objective) return { error: `Keep the main objective under ${MAX.objective} characters.` };
+  const specifics = (Array.isArray(input.specificObjectives) ? input.specificObjectives : [])
+    .map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : '')).filter(Boolean);
+  if (specifics.length > MAX.specifics) return { error: `A phase can have up to ${MAX.specifics} specific objectives.` };
+  if (specifics.some((item) => item.length > MAX.specific)) return { error: `Keep each specific objective under ${MAX.specific} characters.` };
+  return {
+    value: {
+      name, status, hours, periodStart: start.value, periodEnd: end.value, year: start.year ?? null,
+      mainObjective: mainObjective || null, specificObjectives: specifics.length ? JSON.stringify(specifics) : null,
+    },
+  };
+}
+const PHASE_COLUMNS = 'name = ?, status = ?, hours = ?, period_start = ?, period_end = ?, main_objective = ?, specific_objectives = ?';
+const phaseValues = (p) => [p.name, p.status, p.hours, p.periodStart, p.periodEnd, p.mainObjective, p.specificObjectives];
 
 // ------------------------------------------------------------------ reading
 
@@ -121,15 +155,18 @@ async function phaseCategory(connection, number, name) {
 
 // A new phase gets the next number (Phase 5 after Phase 4).
 async function addPhase(req, res) {
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
-  if (name.length < 3 || name.length > MAX.name) return res.status(400).json({ success: false, message: `Give the phase a name (3 to ${MAX.name} characters).` });
-  const year = readYear(req.body?.year);
-  if (year.error) return res.status(400).json({ success: false, message: year.error });
+  const input = readPhase(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  const phase = input.value;
+  const { name } = phase;
   const result = await withTransaction(async (connection) => {
     const [[row]] = await connection.query('SELECT COALESCE(MAX(number), 0) AS last FROM program_phases FOR UPDATE');
     const number = Number(row.last) + 1;
     if (number > 99) return { refuse: 400, message: 'The training design can have up to 99 phases.' };
-    await connection.query('INSERT INTO program_phases (number, name, year, created_by) VALUES (?, ?, ?, ?)', [number, name, year.value, req.user.id]);
+    await connection.query(
+      `INSERT INTO program_phases SET number = ?, year = ?, created_by = ?, ${PHASE_COLUMNS}`,
+      [number, phase.year, req.user.id, ...phaseValues(phase)]
+    );
     await phaseCategory(connection, number, name);
     return { number };
   });
@@ -140,19 +177,37 @@ async function addPhase(req, res) {
 
 async function updatePhase(req, res) {
   const number = Number(req.params.number);
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
-  if (name.length < 3 || name.length > MAX.name) return res.status(400).json({ success: false, message: `Give the phase a name (3 to ${MAX.name} characters).` });
-  const year = readYear(req.body?.year);
-  if (year.error) return res.status(400).json({ success: false, message: year.error });
+  const input = readPhase(req.body);
+  if (input.error) return res.status(400).json({ success: false, message: input.error });
+  const phase = input.value;
+  const { name } = phase;
   const result = await withTransaction(async (connection) => {
-    const [update] = await connection.query('UPDATE program_phases SET name = ?, year = ? WHERE number = ?', [name, year.value, number]);
-    if (!update.affectedRows) return { refuse: 404, message: 'That phase was not found.' };
+    const [[current]] = await connection.query('SELECT status FROM program_phases WHERE number = ? FOR UPDATE', [number]);
+    if (!current) return { refuse: 404, message: 'That phase was not found.' };
+    // The year follows the inclusive period; a phase without one keeps the year it had.
+    await connection.query(
+      `UPDATE program_phases SET year = COALESCE(?, year), ${PHASE_COLUMNS} WHERE number = ?`,
+      [phase.year, ...phaseValues(phase), number]
+    );
     await phaseCategory(connection, number, name);
-    return { ok: true };
+    return { statusChanged: current.status !== phase.status };
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
-  await logActivity({ userId: req.user.id, action: 'training_design', details: `Edited Phase ${number} · ${name}${year.value ? ` (${year.value})` : ''}` });
-  res.json({ success: true, message: `Phase ${number} saved.` });
+  await logActivity({
+    userId: req.user.id,
+    action: 'training_design',
+    details: `Edited Phase ${number} · ${name}${result.statusChanged ? ` (now ${phase.status})` : ''}`,
+  });
+  // Ongoing or completed changes what's offered.
+  if (result.statusChanged) rematchEveryone();
+  res.json({
+    success: true,
+    message: result.statusChanged
+      ? (phase.status === 'completed'
+        ? `Phase ${number} is completed: beneficiaries and specialists no longer see it. People learning its modules keep their progress.`
+        : `Phase ${number} is ongoing again: beneficiaries and specialists see it.`)
+      : `Phase ${number} saved.`,
+  });
 }
 
 // Only an empty phase can be deleted.

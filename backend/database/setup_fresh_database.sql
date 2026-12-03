@@ -562,12 +562,18 @@ CREATE TABLE `program_goals` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- program_phases: The ELEVATE phases: number, name and the year each was created (its modules have learning_modules.phase).
+-- program_phases: The ELEVATE phases: number, title, year, status (ongoing or completed: only ongoing phases are shown to beneficiaries and specialists), planned hours, inclusive period (from and to month), main objective and specific objectives (JSON list). Its modules have learning_modules.phase.
 -- ----------------------------------------------------------------------------
 CREATE TABLE `program_phases` (
   `number` tinyint(3) unsigned NOT NULL,
   `name` varchar(120) NOT NULL,
   `year` smallint(5) unsigned DEFAULT NULL,
+  `status` enum('ongoing','completed') NOT NULL DEFAULT 'ongoing',
+  `hours` smallint(5) unsigned DEFAULT NULL,
+  `period_start` date DEFAULT NULL,
+  `period_end` date DEFAULT NULL,
+  `main_objective` varchar(1000) DEFAULT NULL,
+  `specific_objectives` text DEFAULT NULL,
   `created_by` bigint(20) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`number`),

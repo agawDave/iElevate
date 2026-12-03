@@ -1,22 +1,25 @@
 // The ELEVATE training design by phase (table program_phases). Each phase has a
 // number, a name and the year it was created, and holds the modules made for
 // it (learning_modules.phase = "ELEVATE Phase N"). Every visible module of
-// every phase is offered: the pre-assessment asks about it, beneficiaries are
-// matched for it and specialists can pick it. The admin hides a module to retire it.
+// every ongoing phase is offered: the pre-assessment asks about it, beneficiaries
+// are matched for it and specialists can pick it. The admin hides a module to
+// retire it, or marks a whole phase completed.
 const { pool } = require('../config/db');
 
 const phaseLabel = (number) => `ELEVATE Phase ${number}`;
 const phaseNumber = (phase) => Number(String(phase || '').match(/\d+/)?.[0]) || null;
 
-// SQL condition: the learning_modules row `alias` is offered (not hidden).
+// SQL condition: the learning_modules row `alias` is offered: not hidden, and
+// its phase is ongoing (a completed phase's modules are no longer offered).
 function offeredSql(alias) {
-  return `${alias}.is_hidden = 0`;
+  return `(${alias}.is_hidden = 0 AND NOT EXISTS (SELECT 1 FROM program_phases done_phase
+    WHERE done_phase.status = 'completed' AND ${alias}.phase = CONCAT('ELEVATE Phase ', done_phase.number)))`;
 }
 
 // Offered, or still in use (someone applied, is learning or finished it), so
 // lists and reports keep topics people are part of.
 function offeredOrInUseSql(alias) {
-  return `(${alias}.is_hidden = 0 OR EXISTS (SELECT 1 FROM elevate_module_assignments in_use WHERE in_use.module_id = ${alias}.id))`;
+  return `(${offeredSql(alias)} OR EXISTS (SELECT 1 FROM elevate_module_assignments in_use WHERE in_use.module_id = ${alias}.id))`;
 }
 
 function parseGoals(value) {
@@ -28,9 +31,25 @@ function parseGoals(value) {
   }
 }
 
-async function loadPhases(connection = pool) {
-  const [rows] = await connection.query('SELECT number, name, year FROM program_phases ORDER BY number');
-  return rows.map((row) => ({ number: Number(row.number), name: row.name, year: row.year === null ? null : Number(row.year) }));
+// Every phase with its details: status (ongoing or completed; only ongoing
+// phases are offered), planned hours, inclusive period ('YYYY-MM' months),
+// main objective and specific objectives. { ongoingOnly } leaves out completed phases.
+async function loadPhases(connection = pool, { ongoingOnly = false } = {}) {
+  const [rows] = await connection.query(
+    `SELECT number, name, year, status, hours, period_start, period_end, main_objective, specific_objectives
+     FROM program_phases ${ongoingOnly ? "WHERE status = 'ongoing'" : ''} ORDER BY number`
+  );
+  return rows.map((row) => ({
+    number: Number(row.number),
+    name: row.name,
+    year: row.year === null ? null : Number(row.year),
+    status: row.status,
+    hours: row.hours === null ? null : Number(row.hours),
+    periodStart: row.period_start ? String(row.period_start).slice(0, 7) : null,
+    periodEnd: row.period_end ? String(row.period_end).slice(0, 7) : null,
+    mainObjective: row.main_objective || '',
+    specificObjectives: parseGoals(row.specific_objectives),
+  }));
 }
 
 // The answers to "What is your main goal in joining ELEVATE?", which the admin
@@ -51,7 +70,7 @@ async function loadProgramTopics(connection = pool) {
      FROM learning_modules lm
      JOIN module_skills ms ON ms.module_id = lm.id AND ms.is_primary = 1
      JOIN skills s ON s.id = ms.skill_id AND s.is_approved = 1
-     WHERE lm.is_elevate_program = 1 AND lm.approval_status = 'approved' AND lm.is_hidden = 0
+     WHERE lm.is_elevate_program = 1 AND lm.approval_status = 'approved' AND ${offeredSql('lm')}
        AND lm.task IS NOT NULL AND lm.task <> ''
      ORDER BY lm.sort_order, lm.id`
   );

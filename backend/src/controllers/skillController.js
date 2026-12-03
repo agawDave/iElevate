@@ -46,10 +46,10 @@ function parseSkillIdList(skillIds) {
 }
 
 async function listElevateTopics(req, res) {
-  const [topics, phases] = await Promise.all([findElevateTopics(), loadPhases()]);
+  const [topics, phases] = await Promise.all([findElevateTopics(), loadPhases(pool, { ongoingOnly: true })]);
   res.json({
     success: true,
-    // Every phase, including new ones without modules yet, for the phase dropdown.
+    // Every ongoing phase, including new ones without modules yet, for the phase dropdown.
     phases,
     data: topics.map((topic) => ({
       skillId: topic.skill_id,
