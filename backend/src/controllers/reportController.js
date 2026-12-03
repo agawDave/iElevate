@@ -697,7 +697,7 @@ async function getReport(req, res) {
   // date, with their details and topics.
   const [rosterRows, allCertificates] = await Promise.all([
     q(`SELECT b.id, b.full_name, b.email, b.mobile_number, b.sex, b.age, b.city, b.status, b.created_at, b.last_login_at,
-              b.education, b.education_course, b.education_year, b.school_or_org,
+              b.education, b.education_course, b.education_year, b.school_or_org, b.occupation, b.street_address,
               c.barangay, COALESCE(p.goal_other, g.label) AS goal,
               (SELECT COUNT(*) FROM elevate_module_assignments a WHERE a.beneficiary_id = b.id AND a.assignment_status = 'assigned'
                  AND NOT EXISTS (SELECT 1 FROM module_certificates x WHERE x.user_id = a.beneficiary_id AND x.module_id = a.module_id)) AS ongoing,
@@ -735,6 +735,8 @@ async function getReport(req, res) {
     educationCourse: row.education_course || '',
     educationYear: row.education_year || null,
     school: row.school_or_org || '',
+    occupation: row.occupation || '',
+    street: row.street_address || '',
     status: row.status,
     joinedAt: row.created_at,
     lastLoginAt: row.last_login_at,

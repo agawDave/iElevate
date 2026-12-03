@@ -68,11 +68,12 @@ function BeneficiaryDetail({ id, onChat }) {
           <DetailRow label="Birthdate / age">{data.birthdate ? `${formatDate(data.birthdate)} (${data.age})` : data.age}</DetailRow>
           <DetailRow label="Civil status">{CIVIL_LABELS[data.civil_status]}</DetailRow>
           <DetailRow label="Work">{WORK_LABELS[data.work_status]}</DetailRow>
+          <DetailRow label="Occupation before joining">{data.occupation}</DetailRow>
           <DetailRow label="Education">{educationText({ education: data.education, educationCourse: data.education_course, educationYear: data.education_year })}</DetailRow>
           <DetailRow label="Last school attended">{data.school_or_org}</DetailRow>
           <DetailRow label="Own skills">{data.own_skills?.length ? <OwnSkillChips skills={data.own_skills} /> : null}</DetailRow>
           <DetailRow label="Mobile">{data.mobile_number}</DetailRow>
-          <DetailRow label="Address">{placeOf(data)}</DetailRow>
+          <DetailRow label="Address">{[data.street_address, placeOf(data)].filter(Boolean).join(', ')}</DetailRow>
           <DetailRow label="Joined">{formatDate(data.created_at)}</DetailRow>
           <DetailRow label="Last login">{formatDate(data.last_login_at)}</DetailRow>
         </dl>

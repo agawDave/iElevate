@@ -35,9 +35,9 @@ async function getMyProfile(req, res) {
   const [rows] = await pool.query(
     `SELECT u.id, u.full_name, u.email, u.avatar_url, u.bio, u.school_or_org, u.wallet_address,
             u.user_type, u.created_at, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
-            u.work_status, u.civil_status, u.mobile_number,
+            u.work_status, u.occupation, u.civil_status, u.mobile_number,
             u.education, u.education_course, u.education_year,
-            u.country, u.region_code, u.state_region, u.province, u.city, c.barangay
+            u.country, u.region_code, u.state_region, u.province, u.city, u.street_address, c.barangay
      FROM users u
      LEFT JOIN user_learning_circumstances c ON c.user_id = u.id
      WHERE u.id = ?`,
@@ -163,6 +163,16 @@ function readProfileFields(body) {
       return { error: `Enter the year you graduated or last attended, from 1940 to ${thisYear}.` };
     }
     fields.education_year = value;
+  }
+  if (has('occupation')) {
+    const value = text('occupation') || null;
+    if (value !== null && (typeof value !== 'string' || value.length > 150)) return { error: 'Keep the occupation under 150 characters.' };
+    fields.occupation = value;
+  }
+  if (has('streetAddress')) {
+    const value = text('streetAddress') || null;
+    if (value !== null && (typeof value !== 'string' || value.length > 190)) return { error: 'Keep the house no. and street under 190 characters.' };
+    fields.street_address = value;
   }
   if (has('mobileNumber')) {
     const value = text('mobileNumber') || null;

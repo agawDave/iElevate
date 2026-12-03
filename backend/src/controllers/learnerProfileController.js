@@ -33,7 +33,7 @@ async function getLearnerForSpecialist(req, res) {
   }
   const [users] = await pool.query(
     `SELECT u.id, u.full_name, u.avatar_url, u.bio, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
-            u.work_status, u.school_or_org, u.mobile_number, u.email,
+            u.work_status, u.occupation, u.school_or_org, u.mobile_number, u.email,
             u.education, u.education_course, u.education_year,
             u.country, u.province, u.state_region, u.city, c.barangay,
             c.learning_modes, c.availability, c.device_access, c.internet_access,
@@ -72,6 +72,7 @@ async function getLearnerForSpecialist(req, res) {
       age: ageOf(user.birthdate, user.age),
       sex: user.sex,
       workStatus: user.work_status,
+      occupation: user.occupation || '',
       schoolOrOrg: user.school_or_org,
       // Educational background: highest level, course or strand, year.
       education: user.education || null,

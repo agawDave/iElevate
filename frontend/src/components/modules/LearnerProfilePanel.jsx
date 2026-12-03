@@ -123,6 +123,7 @@ export default function LearnerProfilePanel({ beneficiaryId, onClose }) {
               <DetailRow label="Age">{data.age ? `${data.age}` : null}</DetailRow>
               <DetailRow label="Sex">{SEX_LABELS[data.sex]}</DetailRow>
               <DetailRow label="Work">{WORK_LABELS[data.workStatus]}</DetailRow>
+              <DetailRow label="Occupation before joining">{data.occupation}</DetailRow>
               <DetailRow label="Education">{educationText(data)}</DetailRow>
               <DetailRow label="Own skills">{data.ownSkills?.length ? <OwnSkillChips skills={data.ownSkills} /> : null}</DetailRow>
               <DetailRow label="Last school attended">{data.schoolOrOrg}</DetailRow>

@@ -157,9 +157,9 @@ async function listBeneficiaries(req, res) {
 async function getBeneficiary(req, res) {
   const [users] = await pool.query(
     `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.age, DATE_FORMAT(u.birthdate, '%Y-%m-%d') AS birthdate,
-            u.civil_status, u.work_status, u.mobile_number, u.school_or_org,
+            u.civil_status, u.work_status, u.occupation, u.mobile_number, u.school_or_org,
             u.education, u.education_course, u.education_year,
-            u.country, u.region_code, u.state_region, u.province, u.city, c.barangay,
+            u.country, u.region_code, u.state_region, u.province, u.city, u.street_address, c.barangay,
             c.learning_modes, c.availability, c.device_access, c.internet_access,
             COALESCE(p.goal_other, g.label) AS goal_label, p.used_computer, p.completed_at AS skill_check_at,
             u.created_at, u.last_login_at

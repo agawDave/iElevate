@@ -60,6 +60,8 @@ function formFrom(data) {
     civilStatus: data?.civil_status || '',
     place: placeFromProfile(data),
     workStatus: data?.work_status || '',
+    occupation: data?.occupation || '',
+    streetAddress: data?.street_address || '',
     mobileNumber: data?.mobile_number || '',
     schoolOrOrg: data?.school_or_org || '',
     education: data?.education || '',
@@ -180,6 +182,8 @@ export default function Profile() {
         Object.entries(placePayload(form.place)).forEach(([key, value]) => formData.append(key, value));
       }
       formData.append('mobileNumber', form.mobileNumber.trim());
+      formData.append('streetAddress', form.streetAddress.trim());
+      if (isBeneficiary) formData.append('occupation', form.occupation.trim());
       formData.append('schoolOrOrg', form.schoolOrOrg.trim());
       if (isBeneficiary) {
         formData.append('education', form.education);
@@ -205,6 +209,7 @@ export default function Profile() {
     ['Birthdate', Boolean(form.birthdate)],
     ['Civil status', Boolean(form.civilStatus)],
     ['Current work', Boolean(form.workStatus)],
+    isBeneficiary && ['Occupation before joining', Boolean(form.occupation.trim())],
     ['Mobile number', Boolean(form.mobileNumber.trim())],
     ['Address', placeHasData(form.place)],
     isBeneficiary && ['Educational background', Boolean(form.education)],
@@ -290,6 +295,11 @@ export default function Profile() {
                     {WORK_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </Field>
+                {isBeneficiary && (
+                  <Field label="Occupation before joining ELEVATE" htmlFor="profile-occupation" hint="Your job or main work before the program. Write “None” if you had none.">
+                    <input id="profile-occupation" value={form.occupation} onChange={(e) => update({ occupation: e.target.value })} maxLength={150} placeholder="e.g. Sari-sari store helper" className={inputClass} />
+                  </Field>
+                )}
               </div>
             </Card>
 
@@ -305,6 +315,11 @@ export default function Profile() {
                 </Field>
               </div>
               <PlaceFields value={form.place} onChange={(place) => update({ place })} idPrefix="profile-place" />
+              <div className="mt-5">
+                <Field label="House no., street, purok or sitio" htmlFor="profile-street" hint="Optional. The rest of your home address.">
+                  <input id="profile-street" value={form.streetAddress} onChange={(e) => update({ streetAddress: e.target.value })} maxLength={190} placeholder="e.g. 123 Rizal St., Purok 4" className={inputClass} />
+                </Field>
+              </div>
             </Card>
 
             {isBeneficiary && (

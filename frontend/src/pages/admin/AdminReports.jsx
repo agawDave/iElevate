@@ -563,6 +563,7 @@ export default function AdminReports() {
               actions={(
                 <CsvButton onClick={() => downloadCsv(`ielevate-all-beneficiaries-${iso(new Date())}.csv`, report.roster, [
                   { label: 'Name', value: (row) => row.name },
+                  { label: 'House no. / street', value: (row) => row.street },
                   { label: 'Barangay', value: (row) => row.barangay },
                   { label: 'City', value: (row) => row.city },
                   { label: 'Sex', value: (row) => SEX_LABELS[row.sex] || '' },
@@ -573,6 +574,7 @@ export default function AdminReports() {
                   { label: 'Course or strand', value: (row) => row.educationCourse },
                   { label: 'Year graduated or last attended', value: (row) => row.educationYear ?? '' },
                   { label: 'Last school attended', value: (row) => row.school },
+                  { label: 'Occupation before joining', value: (row) => row.occupation },
                   { label: 'Main objective', value: (row) => row.goal },
                   { label: 'Topics in progress', value: (row) => row.ongoing },
                   { label: 'Topics completed', value: (row) => row.completed },
