@@ -21,7 +21,7 @@ const { beneficiaryPortfolio } = require('../controllers/portfolioController');
 const { adminOverview } = require('../controllers/adminOverviewController');
 const { openAdminChat } = require('../controllers/messageController');
 const {
-  createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite,
+  createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite, setUserType,
 } = require('../controllers/specialistAccountController');
 const {
   getTrainingDesign,
@@ -62,6 +62,8 @@ router.get('/specialists/:id', getSpecialist);
 router.patch('/specialists/:id', updateSpecialist);
 router.get('/users', listUsers);
 router.patch('/users/:userId/status', updateUserStatus);
+// Switch someone between beneficiary and specialist.
+router.patch('/users/:id/user-type', setUserType);
 router.delete('/users/:userId', deleteUser);
 router.post('/users/:userId/restore', restoreUser);
 router.post('/users/:userId/chat', openAdminChat);

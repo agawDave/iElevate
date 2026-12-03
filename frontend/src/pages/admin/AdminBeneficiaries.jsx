@@ -8,6 +8,7 @@ import { OwnSkillChips } from '../../components/OwnSkills';
 import { openCertificate } from '../../lib/certificates';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import DirectChatPanel, { MessageButton } from '../../components/chat/DirectChatPanel';
+import { SwitchTypeButton } from '../../components/admin/SpecialistAccounts';
 import {
   AdminHeader,
   DateCell,
@@ -39,7 +40,7 @@ function placeOf(row) {
     || [row.barangay && `Brgy. ${row.barangay}`, row.city, row.province].filter(Boolean).join(', ');
 }
 
-function BeneficiaryDetail({ id, onChat }) {
+function BeneficiaryDetail({ id, onChat, onSwitched }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [fileError, setFileError] = useState('');
@@ -59,6 +60,7 @@ function BeneficiaryDetail({ id, onChat }) {
         <Link to={`/admin/beneficiaries/${id}/portfolio`} className="inline-block rounded-lg border border-brand-600 px-3.5 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
           View learning portfolio
         </Link>
+        {data.status !== 'deleted' && <SwitchTypeButton person={{ id, name: data.full_name }} to="specialist" onSwitched={onSwitched} />}
       </div>
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent-600">Profile</h3>
@@ -128,6 +130,7 @@ export default function AdminBeneficiaries() {
   const { rows, pagination, extra, loading, error, params, setParam, clearAll } = directory;
   const [selected, setSelected] = useState(null);
   const [chat, setChat] = useState(null);
+  const [notice, setNotice] = useState('');
   const topics = extra.filters?.topics || [];
   const counts = extra.counts || {};
   const filtered = Object.keys(params).some((key) => !['sort', 'page', 'match'].includes(key));
@@ -170,6 +173,7 @@ export default function AdminBeneficiaries() {
         </MoreFilters>
         {filtered && <button type="button" onClick={() => clearAll(['match'])} className={clearButtonClass}>Clear filters</button>}
       </AdminHeader>
+      {notice && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
 
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <DirectoryTable
@@ -185,7 +189,7 @@ export default function AdminBeneficiaries() {
       </section>
 
       <DetailPanel open={Boolean(selected)} title={selected?.full_name || ''} onClose={() => setSelected(null)}>
-        {selected && <BeneficiaryDetail id={selected.id} onChat={setChat} />}
+        {selected && <BeneficiaryDetail id={selected.id} onChat={setChat} onSwitched={(message) => { setSelected(null); setNotice(message); directory.reload(); window.dispatchEvent(new Event('admin-counts-changed')); }} />}
       </DetailPanel>
       {chat && <DirectChatPanel conversation={chat} subtitle="Beneficiary" onClose={() => { setChat(null); directory.reload(); }} onChanged={() => window.dispatchEvent(new Event('admin-counts-changed'))} />}
     </AppLayout>

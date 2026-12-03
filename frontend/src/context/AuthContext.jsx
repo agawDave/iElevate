@@ -23,6 +23,8 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await axiosClient.get('/users/me');
       updateUser({
+        // The admin can switch someone between beneficiary and specialist.
+        userType: data.data.user_type,
         avatarUrl: data.data.avatar_url,
         bio: data.data.bio,
         schoolOrOrg: data.data.school_or_org,

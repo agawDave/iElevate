@@ -4,7 +4,7 @@ import axiosClient from '../../api/axiosClient';
 import { WeeklyTrendChart } from '../../components/charts/PipelineCharts';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import DirectChatPanel, { MessageButton } from '../../components/chat/DirectChatPanel';
-import { InvitesPanel, SpecialistFormPanel } from '../../components/admin/SpecialistAccounts';
+import { InvitesPanel, SpecialistFormPanel, SwitchTypeButton } from '../../components/admin/SpecialistAccounts';
 import { headerButtonClass, headerPrimaryClass } from '../../components/layout/PageHeader';
 import { SEX_LABELS, SPECIALIST_ROLE_LABELS } from '../../lib/profileLabels';
 import {
@@ -31,7 +31,7 @@ const PROGRESS = { incoming: 'Incoming', ongoing: 'Ongoing', completed: 'Complet
 const PROGRESS_STYLES = { incoming: 'text-accent-600', ongoing: 'text-brand-600', completed: 'text-emerald-700' };
 const LEVEL_LABELS = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced', expert: 'Expert' };
 
-function SpecialistDetail({ id, onChat, onEdit, version = 0 }) {
+function SpecialistDetail({ id, onChat, onEdit, onSwitched, version = 0 }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [learnerFilter, setLearnerFilter] = useState('');
@@ -51,6 +51,7 @@ function SpecialistDetail({ id, onChat, onEdit, version = 0 }) {
       <div className="flex flex-wrap items-center gap-2">
         <MessageButton userId={id} onOpen={onChat} />
         {data.status !== 'deleted' && <button type="button" onClick={() => onEdit(data)} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-stone-50">Edit details</button>}
+        {data.status !== 'deleted' && <SwitchTypeButton person={{ id, name: data.full_name }} to="beneficiary" onSwitched={onSwitched} />}
       </div>
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent-600">Profile</h3>
@@ -193,7 +194,7 @@ export default function AdminSpecialists() {
       </section>
 
       <DetailPanel open={Boolean(selected)} title={selected?.full_name || ''} onClose={() => setSelected(null)}>
-        {selected && <SpecialistDetail id={selected.id} version={version} onChat={setChat} onEdit={(specialist) => setForm({ mode: 'edit', specialist })} />}
+        {selected && <SpecialistDetail id={selected.id} version={version} onChat={setChat} onEdit={(specialist) => setForm({ mode: 'edit', specialist })} onSwitched={(message) => { setSelected(null); setNotice(message); reload(); window.dispatchEvent(new Event('admin-counts-changed')); }} />}
       </DetailPanel>
       {invitesOpen && !form && <InvitesPanel onClose={() => setInvitesOpen(false)} onInvite={() => setForm({ mode: 'invite' })} />}
       {form && (

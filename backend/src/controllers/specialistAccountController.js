@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
+const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // Specialists join iELEVATE in one of two ways, both started by the admin
 // (project leader):
@@ -164,6 +165,80 @@ async function getInvite(req, res) {
   res.json({ success: true, data: { email: invite.email, fullName: invite.full_name || '', role: invite.specialist_role, roleLabel: ROLE_LABELS[invite.specialist_role] } });
 }
 
+// ------------------------------------------------------- switching account type
+
+// The admin makes a beneficiary a specialist (with a role), or a specialist a
+// beneficiary again. Not while it would leave someone mid-topic: a beneficiary
+// still learning a topic, or a specialist who still has learners, has to finish
+// first. Records (certificates, portfolio, past topics) are kept either way.
+async function setUserType(req, res) {
+  const id = Number(req.params.id);
+  const target = req.body?.userType;
+  if (!['specialist', 'beneficiary'].includes(target)) return res.status(400).json({ success: false, message: 'Choose specialist or beneficiary.' });
+  if (target === 'specialist' && !ROLES.includes(req.body?.role)) return res.status(400).json({ success: false, message: 'Choose the specialist’s role.' });
+
+  const connection = await pool.getConnection();
+  let result;
+  try {
+    await connection.beginTransaction();
+    const [[user]] = await connection.query(
+      "SELECT id, full_name, user_type, status FROM users WHERE id = ? AND role NOT IN ('admin', 'moderator') FOR UPDATE",
+      [id]
+    );
+    if (!user) result = { refuse: 404, message: 'Account not found.' };
+    else if (user.status === 'deleted') result = { refuse: 409, message: 'Restore this account first.' };
+    else if (user.user_type === target) result = { refuse: 409, message: `${user.full_name} is already a ${target}.` };
+    else if (target === 'specialist') {
+      // Learning a topic now: accepted by a specialist and not finished.
+      const [learning] = await connection.query(
+        `SELECT lm.title FROM elevate_module_assignments a JOIN learning_modules lm ON lm.id = a.module_id
+         WHERE a.beneficiary_id = ? AND a.assignment_status = 'assigned'
+           AND NOT EXISTS (SELECT 1 FROM module_certificates c WHERE c.user_id = a.beneficiary_id AND c.module_id = a.module_id)`,
+        [id]
+      );
+      if (learning.length) {
+        result = { refuse: 409, message: `${user.full_name} is still learning ${learning.map((row) => `“${row.title}”`).join(', ')}. They can become a specialist once they finish.` };
+      } else {
+        // Their applications and suggested topics go; finished topics stay as a record.
+        await connection.query("DELETE FROM elevate_module_assignments WHERE beneficiary_id = ? AND assignment_status <> 'assigned'", [id]);
+        await connection.query("UPDATE users SET user_type = 'specialist', specialist_role = ? WHERE id = ?", [req.body.role, id]);
+        result = { name: user.full_name, label: ROLE_LABELS[req.body.role] };
+      }
+    } else {
+      const [[learners]] = await connection.query(
+        `SELECT COUNT(*) AS n FROM elevate_module_assignments a
+         WHERE a.specialist_id = ? AND a.assignment_status = 'assigned'
+           AND NOT EXISTS (SELECT 1 FROM module_certificates c WHERE c.user_id = a.beneficiary_id AND c.module_id = a.module_id)`,
+        [id]
+      );
+      if (Number(learners.n)) {
+        result = { refuse: 409, message: `${user.full_name} still teaches ${learners.n} ${Number(learners.n) === 1 ? 'learner' : 'learners'}. They can become a beneficiary once those learners finish.` };
+      } else {
+        await connection.query('DELETE FROM phase_specialists WHERE specialist_id = ?', [id]);
+        await connection.query("UPDATE users SET user_type = 'beneficiary', specialist_role = NULL WHERE id = ?", [id]);
+        result = { name: user.full_name, label: 'beneficiary' };
+      }
+    }
+    if (result.refuse) await connection.rollback(); else await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
+  await logActivity({ userId: req.user.id, action: 'specialist_account', targetUserId: id, details: `Made ${result.name} a ${result.label}` });
+  // Applications to a former specialist find someone else; a former specialist's topics are matched as a beneficiary.
+  recomputeAssignmentsForSpecialist().catch((error) => console.error('Re-matching after switching account type failed:', error.message));
+  res.json({
+    success: true,
+    message: target === 'specialist'
+      ? `${result.name} is now a specialist (${result.label}). Next time they open iELEVATE they get the specialist dashboard and choose the topics they teach.`
+      : `${result.name} is now a beneficiary. Next time they open iELEVATE they get the beneficiary dashboard.`,
+  });
+}
+
 module.exports = {
+  setUserType,
   ROLES, ROLE_LABELS, createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite, findInvite, getInvite,
 };

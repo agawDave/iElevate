@@ -199,3 +199,62 @@ export function InvitesPanel({ onClose, onInvite }) {
     </DetailPanel>
   );
 }
+
+// Switch someone between beneficiary and specialist. Making a specialist asks
+// for their role; the server refuses while someone is mid-topic.
+export function SwitchTypeButton({ person, to, onSwitched }) {
+  const confirm = useConfirm();
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState('trainer');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function send(body) {
+    setSaving(true);
+    setError('');
+    try {
+      const response = await axiosClient.patch(`/admin/users/${person.id}/user-type`, body);
+      onSwitched(response.data.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not change the account.');
+      setSaving(false);
+    }
+  }
+
+  async function makeBeneficiary() {
+    if (!await confirm({
+      title: `Make ${person.name} a beneficiary?`,
+      message: 'They lose the specialist dashboard and leave any phase they were assigned to. Their past modules and learners’ records are kept.',
+      confirmLabel: 'Make beneficiary',
+    })) return;
+    send({ userType: 'beneficiary' });
+  }
+
+  if (to === 'beneficiary') {
+    return (
+      <>
+        <button type="button" onClick={makeBeneficiary} disabled={saving} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-stone-50 disabled:opacity-50">Make beneficiary</button>
+        {error && <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      </>
+    );
+  }
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className="rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-stone-50">Make specialist</button>;
+  }
+  return (
+    <div className="basis-full space-y-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3">
+      <p className="text-sm text-slate-700">Make {person.name} a specialist. Their applications and suggested topics are cancelled; finished topics and certificates stay.</p>
+      <label className="block text-sm font-medium text-slate-700">
+        Role
+        <select value={role} onChange={(event) => setRole(event.target.value)} className={input}>
+          {SPECIALIST_ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => send({ userType: 'specialist', role })} disabled={saving} className={primary}>{saving ? 'Saving…' : 'Make specialist'}</button>
+        <button type="button" onClick={() => { setOpen(false); setError(''); }} className={secondary}>Cancel</button>
+      </div>
+    </div>
+  );
+}
