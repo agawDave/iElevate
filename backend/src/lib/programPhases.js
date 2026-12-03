@@ -40,6 +40,19 @@ async function loadPhaseSpecialists(connection = pool) {
   return byPhase;
 }
 
+// What each answer to a pre-assessment question means, [never, with help, on
+// my own] (a blank one means no description), or null when none is written.
+function parseCriteria(value) {
+  try {
+    const parsed = JSON.parse(value || 'null');
+    if (!Array.isArray(parsed) || parsed.length !== 3) return null;
+    const items = parsed.map((item) => (typeof item === 'string' ? item : ''));
+    return items.some(Boolean) ? items : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseGoals(value) {
   try {
     const parsed = JSON.parse(value || '[]');
@@ -83,7 +96,7 @@ async function loadGoals(connection = pool) {
 // { code, moduleId, slug, title, phase, skillId, task, goals, needs, computerBased, foundation, note }.
 async function loadProgramTopics(connection = pool) {
   const [rows] = await connection.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.task, lm.goal_tracks, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.task, lm.task_criteria, lm.goal_tracks, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, s.id AS skill_id
      FROM learning_modules lm
      JOIN module_skills ms ON ms.module_id = lm.id AND ms.is_primary = 1
@@ -105,6 +118,7 @@ async function loadProgramTopics(connection = pool) {
     phase: row.phase,
     skillId: Number(row.skill_id),
     task: row.task,
+    taskCriteria: parseCriteria(row.task_criteria),
     goals: parseGoals(row.goal_tracks),
     // Prerequisites that are hidden don't hold anything back.
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id))
@@ -116,13 +130,13 @@ async function loadProgramTopics(connection = pool) {
 }
 
 // The pre-assessment questions under each main objective, in the admin's order:
-// Map objective value -> [{ id, moduleId, prompt }]. Each checks one module.
+// Map objective value -> [{ id, moduleId, prompt, criteria }]. Each checks one module.
 async function loadObjectiveQuestions(connection = pool) {
-  const [rows] = await connection.query('SELECT id, goal_value, module_id, prompt FROM objective_questions ORDER BY goal_value, sort_order, id');
+  const [rows] = await connection.query('SELECT id, goal_value, module_id, prompt, criteria FROM objective_questions ORDER BY goal_value, sort_order, id');
   const byGoal = new Map();
   rows.forEach((row) => {
     if (!byGoal.has(row.goal_value)) byGoal.set(row.goal_value, []);
-    byGoal.get(row.goal_value).push({ id: Number(row.id), moduleId: Number(row.module_id), prompt: row.prompt });
+    byGoal.get(row.goal_value).push({ id: Number(row.id), moduleId: Number(row.module_id), prompt: row.prompt, criteria: parseCriteria(row.criteria) });
   });
   return byGoal;
 }
@@ -140,4 +154,4 @@ async function loadPrerequisiteSlugs(connection = pool) {
   return bySlug;
 }
 
-module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, phaseAllowsSql, loadPhaseSpecialists, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadObjectiveQuestions, loadPrerequisiteSlugs };
+module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, phaseAllowsSql, loadPhaseSpecialists, parseGoals, parseCriteria, loadPhases, loadGoals, loadProgramTopics, loadObjectiveQuestions, loadPrerequisiteSlugs };

@@ -35,15 +35,18 @@ function OptionCard({ name, checked, onChange, children, type = 'radio' }) {
 // questions about that module).
 const rowKey = (row) => `${row.slug}-${row.index}`;
 
-function TaskRow({ id, prompt, value, scale, onChange, missing }) {
+// criteria: what each answer means ([never, with help, on my own]), shown under
+// the answer so everyone rates themselves the same way; null when not written.
+function TaskRow({ id, prompt, criteria, value, scale, onChange, missing }) {
+  const described = Boolean(criteria?.some(Boolean));
   return (
     <fieldset
       id={`question-${id}`}
-      className={`grid gap-2 px-3 py-3 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4 ${missing ? 'bg-red-50' : ''}`}
+      className={`grid gap-2 px-3 py-3 ${described ? '' : 'sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4'} ${missing ? 'bg-red-50' : ''}`}
     >
       <legend className="sr-only">{prompt}</legend>
       <p className="text-sm text-slate-800" aria-hidden="true">{prompt}</p>
-      <div className="grid grid-cols-3 gap-1.5 sm:w-80" role="radiogroup" aria-label={prompt}>
+      <div className={`grid grid-cols-3 gap-1.5 ${described ? '' : 'sm:w-80'}`} role="radiogroup" aria-label={prompt}>
         {scale.map((option) => {
           const checked = value === option.value;
           return (
@@ -58,7 +61,14 @@ function TaskRow({ id, prompt, value, scale, onChange, missing }) {
                 onChange={() => onChange(option.value)}
                 className="sr-only"
               />
-              {option.label}
+              {described
+                ? (
+                  <span className="flex flex-col gap-0.5">
+                    <span>{option.label}</span>
+                    {criteria[option.value] && <span className={`text-[11px] font-normal leading-snug ${checked ? 'text-white/90' : 'text-slate-500'}`}>{criteria[option.value]}</span>}
+                  </span>
+                )
+                : option.label}
             </label>
           );
         })}
@@ -220,6 +230,7 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
               key={rowKey(row)}
               id={rowKey(row)}
               prompt={row.prompt}
+              criteria={row.criteria}
               value={ratings[rowKey(row)]}
               scale={questionnaire.ratingScale}
               missing={missingRow === rowKey(row)}

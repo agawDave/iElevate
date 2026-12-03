@@ -9,6 +9,7 @@ CREATE TABLE `objective_questions` (
   `goal_value` varchar(30) NOT NULL,
   `module_id` int(10) unsigned NOT NULL,
   `prompt` varchar(200) NOT NULL,
+  `criteria` text DEFAULT NULL COMMENT 'What each answer means: JSON [never, with help, on my own]',
   `sort_order` int(10) unsigned NOT NULL DEFAULT 0,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),

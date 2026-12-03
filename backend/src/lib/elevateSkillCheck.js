@@ -50,7 +50,8 @@ function bandFor(level) {
 
 // What an objective asks: { topics, rows }. topics are the modules it checks,
 // in the training design's order (scoring and matching use that order); rows
-// are its questions in the admin's order, { slug, prompt, index } (index: the
+// are its questions in the admin's order, { slug, prompt, criteria, index } (criteria:
+// what each answer means, [never, with help, on my own] or null; index: the
 // question's place among that module's questions). Without `questions` (the
 // tests), each module the objective is ticked on asks its own task.
 function askedFor(goalTrack, topics, goals, questions) {
@@ -63,15 +64,15 @@ function askedFor(goalTrack, topics, goals, questions) {
       const first = Math.min(...topics.map((topic) => phaseNumber(topic.phase)).filter((phase) => phase >= goal.startPhase));
       phaseTopics = topics.filter((topic) => phaseNumber(topic.phase) === first);
     }
-    rows = phaseTopics.map((topic) => ({ slug: topic.slug, prompt: topic.task }));
+    rows = phaseTopics.map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null }));
   } else if (questions) {
     const slugById = new Map(topics.map((topic) => [topic.moduleId, topic.slug]));
     // Questions on modules not offered now (hidden, or already finished) aren't asked.
     rows = (questions.get(goal.value) || [])
       .filter((question) => slugById.has(question.moduleId))
-      .map((question) => ({ slug: slugById.get(question.moduleId), prompt: question.prompt }));
+      .map((question) => ({ slug: slugById.get(question.moduleId), prompt: question.prompt, criteria: question.criteria || null }));
   } else {
-    rows = topics.filter((topic) => topic.goals?.includes(goal.value)).map((topic) => ({ slug: topic.slug, prompt: topic.task }));
+    rows = topics.filter((topic) => topic.goals?.includes(goal.value)).map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null }));
   }
   const seen = new Map();
   rows = rows.map((row) => {

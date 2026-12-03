@@ -13,6 +13,7 @@ CREATE TABLE `learning_modules` (
   `competencies` text DEFAULT NULL,
   `topics` text DEFAULT NULL,
   `task` varchar(200) DEFAULT NULL,
+  `task_criteria` text DEFAULT NULL COMMENT 'What each answer to the task means: JSON [never, with help, on my own]',
   `goal_tracks` varchar(500) DEFAULT NULL,
   `uses_computer` tinyint(1) NOT NULL DEFAULT 0,
   `recommend_as_foundation` tinyint(1) NOT NULL DEFAULT 0,

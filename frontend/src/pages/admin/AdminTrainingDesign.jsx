@@ -14,8 +14,37 @@ import { useConfirm } from '../../context/ConfirmContext';
 // make their own module for it. The pre-assessment asks the questions written
 // under each main objective ("goals" in the code), each checking a module.
 
-const EMPTY_MODULE = { title: '', hours: 8, description: '', competencies: '', topics: '', task: '', needs: [], usesComputer: false, foundation: false, note: '' };
+const EMPTY_MODULE = { title: '', hours: 8, description: '', competencies: '', topics: '', task: '', taskCriteria: NO_CRITERIA, needs: [], usesComputer: false, foundation: false, note: '' };
 const MAX_QUESTIONS = 40;
+const NO_CRITERIA = ['', '', ''];
+const ANSWERS = ['Never', 'With help', 'On my own'];
+const CRITERIA_HINTS = ['e.g. Haven’t opened Canva yet', 'e.g. Can edit a template if someone shows me', 'e.g. Can make one from a blank page and download it'];
+
+// What each answer to a pre-assessment question means. Beneficiaries see these
+// under Never / With help / On my own, so they rate themselves the same way.
+function CriteriaInputs({ value, onChange, idPrefix }) {
+  const criteria = value || NO_CRITERIA;
+  return (
+    <fieldset className="mt-2">
+      <legend className="text-sm font-medium text-slate-700">What each answer means <span className="font-normal text-slate-500">(optional, shown to beneficiaries)</span></legend>
+      <div className="mt-1 space-y-1.5">
+        {ANSWERS.map((answer, index) => (
+          <label key={answer} htmlFor={`${idPrefix}-${index}`} className="grid grid-cols-[6rem_1fr] items-center gap-2 text-xs font-semibold text-slate-600">
+            {answer}
+            <input
+              id={`${idPrefix}-${index}`}
+              value={criteria[index]}
+              onChange={(event) => onChange(criteria.map((item, i) => (i === index ? event.target.value : item)))}
+              maxLength={150}
+              placeholder={CRITERIA_HINTS[index]}
+              className={`${input.replace('mt-1 ', '')} font-normal`}
+            />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 const input = 'mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -134,6 +163,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
     phase: phaseNumber,
     ...(module || {}),
     // Edited one per line.
+    taskCriteria: module?.taskCriteria || NO_CRITERIA,
     competencies: (module?.competencies || []).join('\n'),
     topics: (module?.topics || []).join('\n'),
   }));
@@ -150,7 +180,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
     setError('');
     const body = {
       title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description,
-      competencies: form.competencies, topics: form.topics, task: form.task,
+      competencies: form.competencies, topics: form.topics, task: form.task, taskCriteria: form.taskCriteria,
       needs: form.needs, usesComputer: form.usesComputer, foundation: form.foundation, note: form.note,
     };
     try {
@@ -229,6 +259,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
             <input value={form.task} onChange={(event) => update({ task: event.target.value })} maxLength={200} placeholder="e.g. Make a poster or social media graphic in Canva" className={input} />
             <span className="mt-1 block text-xs font-normal text-slate-500">Asked under &ldquo;{goals.find((goal) => goal.startPhase !== null)?.label || 'Not sure yet'}&rdquo;, and offered as the first wording when you add a question for this module.</span>
           </label>
+          <CriteriaInputs value={form.taskCriteria} onChange={(taskCriteria) => update({ taskCriteria })} idPrefix="task-criteria" />
           <div>
             <p className="text-sm font-medium text-slate-700">Asked under these main objectives</p>
             <p className="mt-1 text-sm text-slate-600">
@@ -441,7 +472,7 @@ function periodText(start, end) {
 // help / On my own and checks one module (several can check the same module;
 // their ratings are averaged). Saved together, in this order.
 function QuestionsPanel({ goal, phases, onClose, onSaved }) {
-  const [rows, setRows] = useState(() => goal.questions.map((question) => ({ key: question.id, moduleId: question.moduleId, prompt: question.prompt })));
+  const [rows, setRows] = useState(() => goal.questions.map((question) => ({ key: question.id, moduleId: question.moduleId, prompt: question.prompt, criteria: question.criteria || NO_CRITERIA })));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const modules = phases.flatMap((phase) => phase.modules);
@@ -453,7 +484,15 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
     return next;
   });
   // Picking a module fills an empty question with that module's own task.
-  const pickModule = (row, moduleId) => setRow(row.key, { moduleId, prompt: row.prompt.trim() ? row.prompt : (moduleById.get(moduleId)?.task || '') });
+  // An empty question also takes the task's answer descriptions.
+  const pickModule = (row, moduleId) => {
+    const empty = !row.prompt.trim();
+    setRow(row.key, {
+      moduleId,
+      prompt: empty ? (moduleById.get(moduleId)?.task || '') : row.prompt,
+      criteria: empty && !row.criteria.some((item) => item.trim()) ? (moduleById.get(moduleId)?.taskCriteria || NO_CRITERIA) : row.criteria,
+    });
+  };
 
   async function save(event) {
     event.preventDefault();
@@ -462,7 +501,7 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
     setError('');
     try {
       const response = await axiosClient.put(`/admin/training-design/goals/${encodeURIComponent(goal.value)}/questions`, {
-        questions: rows.map((row) => ({ moduleId: Number(row.moduleId), prompt: row.prompt })),
+        questions: rows.map((row) => ({ moduleId: Number(row.moduleId), prompt: row.prompt, criteria: row.criteria })),
       });
       onSaved(response.data.message);
     } catch (requestError) {
@@ -509,12 +548,13 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
                   Question
                   <input value={row.prompt} onChange={(event) => setRow(row.key, { prompt: event.target.value })} maxLength={200} placeholder={chosen?.task || 'e.g. Make a chart from a table in Google Sheets'} className={input} />
                 </label>
+                <CriteriaInputs value={row.criteria} onChange={(criteria) => setRow(row.key, { criteria })} idPrefix={`criteria-${row.key}`} />
               </li>
             );
           })}
         </ol>
         {rows.length < MAX_QUESTIONS && (
-          <button type="button" onClick={() => setRows((current) => [...current, { key: `new-${Date.now()}`, moduleId: '', prompt: '' }])} className="rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+          <button type="button" onClick={() => setRows((current) => [...current, { key: `new-${Date.now()}`, moduleId: '', prompt: '', criteria: NO_CRITERIA }])} className="rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
             + Add a question
           </button>
         )}

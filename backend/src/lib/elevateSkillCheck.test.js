@@ -82,16 +82,20 @@ test('each main objective asks its own questions; several about one module are a
   // "job" asks two things about Sheets and one about Docs (in the admin's order);
   // "government" asks about a hidden or finished module only, so it's not offered.
   const questions = new Map([
-    ['job', [{ moduleId: 2, prompt: 'Add up a column' }, { moduleId: 1, prompt: 'Write a letter' }, { moduleId: 2, prompt: 'Make a chart' }]],
+    ['job', [
+      { moduleId: 2, prompt: 'Add up a column', criteria: ['Never used SUM', 'With a guide', 'Types =SUM myself'] },
+      { moduleId: 1, prompt: 'Write a letter' },
+      { moduleId: 2, prompt: 'Make a chart' },
+    ]],
     ['government', [{ moduleId: 99, prompt: 'Fill in a form' }]],
   ]);
   const q = publicQuestionnaire(withIds, goals, questions);
   const job = q.tracks.find((track) => track.value === 'job');
   assert.deepStrictEqual(job.rows, [
-    { slug: 'sheets', prompt: 'Add up a column', index: 0 },
-    { slug: 'docs', prompt: 'Write a letter', index: 0 },
-    { slug: 'sheets', prompt: 'Make a chart', index: 1 },
-  ]);
+    { slug: 'sheets', prompt: 'Add up a column', criteria: ['Never used SUM', 'With a guide', 'Types =SUM myself'], index: 0 },
+    { slug: 'docs', prompt: 'Write a letter', criteria: null, index: 0 },
+    { slug: 'sheets', prompt: 'Make a chart', criteria: null, index: 1 },
+  ], 'each question carries what its answers mean (or null)');
   assert.deepStrictEqual(job.shows, ['docs', 'sheets'], 'modules in the training design order');
   assert.ok(!q.tracks.some((track) => track.value === 'government'), 'nothing to ask: not offered');
   assert.deepStrictEqual(q.tracks.find((track) => track.value === 'undecided').rows.map((row) => row.prompt), ['Do docs', 'Do sheets'], '"Not sure yet" asks each module\'s own task');

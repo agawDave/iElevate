@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, parseGoals, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
+const { phaseLabel, phaseNumber, parseGoals, parseCriteria, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
@@ -61,6 +61,17 @@ function readList(value, label) {
   if (unique.length > MAX.listItems) return { error: `A module can have up to ${MAX.listItems} ${label}.` };
   if (unique.some((item) => item.length > MAX.listItem)) return { error: `Keep each of the ${label} under ${MAX.listItem} characters.` };
   return { value: unique.length ? JSON.stringify(unique) : null };
+}
+
+// What each answer means, [never, with help, on my own]: short and optional.
+// Returns { value } (JSON, or null when all are blank) or { error }.
+const MAX_CRITERION = 150;
+function readCriteria(value, where) {
+  if (value === null || value === undefined) return { value: null };
+  if (!Array.isArray(value) || value.length !== 3) return { error: `${where}: send the three answer descriptions.` };
+  const items = value.map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : ''));
+  if (items.some((item) => item.length > MAX_CRITERION)) return { error: `${where}: keep each answer description under ${MAX_CRITERION} characters.` };
+  return { value: items.some(Boolean) ? JSON.stringify(items) : null };
 }
 
 function slugify(text) {
@@ -145,7 +156,7 @@ async function getTrainingDesign(req, res) {
   // The main objectives each module is asked under (from their questions).
   const objectivesOf = (moduleId) => goals.filter((goal) => (questions.get(goal.value) || []).some((question) => question.moduleId === moduleId)).map((goal) => goal.value);
   const [moduleRows] = await pool.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.competencies, lm.topics, lm.task, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.competencies, lm.topics, lm.task, lm.task_criteria, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, lm.is_hidden, ${LEARNERS_SQL} AS learners, ${OTHER_USE_SQL} AS other_use
      FROM learning_modules lm
      WHERE ${DESIGN_MODULE}
@@ -162,6 +173,7 @@ async function getTrainingDesign(req, res) {
     competencies: parseGoals(row.competencies),
     topics: parseGoals(row.topics),
     task: row.task || '',
+    taskCriteria: parseCriteria(row.task_criteria),
     goals: objectivesOf(Number(row.id)),
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id)).map((need) => Number(need.prerequisite_id)),
     usesComputer: Boolean(row.uses_computer),
@@ -301,6 +313,8 @@ async function readModule(connection, body, moduleId = null) {
   if (task.length < 5 || task.length > MAX.task) return { error: 'Write the module’s pre-assessment task (one plain sentence).' };
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   if (note.length > MAX.note) return { error: `Keep the note under ${MAX.note} characters.` };
+  const taskCriteria = readCriteria(input.taskCriteria, 'The module task');
+  if (taskCriteria.error) return taskCriteria;
   const competencies = readList(input.competencies, 'competencies');
   if (competencies.error) return competencies;
   const topics = readList(input.topics, 'topics');
@@ -329,7 +343,7 @@ async function readModule(connection, body, moduleId = null) {
   return {
     value: {
       title, phase, phaseName: phaseRow.name, hours, description, task, needs, note: note || null,
-      competencies: competencies.value, topics: topics.value,
+      competencies: competencies.value, topics: topics.value, taskCriteria: taskCriteria.value,
       usesComputer: Boolean(input.usesComputer), foundation: Boolean(input.foundation),
     },
   };
@@ -372,10 +386,10 @@ async function addModule(req, res) {
     const categoryId = await phaseCategory(connection, m.phase, m.phaseName);
     const [skill] = await connection.query('INSERT INTO skills (category_id, name, slug, is_approved) VALUES (?, ?, ?, 1)', [categoryId, m.title.slice(0, 150), slug]);
     const [module] = await connection.query(
-      `INSERT INTO learning_modules (slug, phase, title, description, competencies, topics, task, uses_computer, recommend_as_foundation,
+      `INSERT INTO learning_modules (slug, phase, title, description, competencies, topics, task, task_criteria, uses_computer, recommend_as_foundation,
          learner_note, hours, sort_order, approval_status, is_elevate_program)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
-      [slug, phaseLabel(m.phase), m.title, m.description, m.competencies, m.topics, m.task, m.usesComputer ? 1 : 0,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
+      [slug, phaseLabel(m.phase), m.title, m.description, m.competencies, m.topics, m.task, m.taskCriteria, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, await endOfPhase(connection, m.phase)]
     );
     await connection.query('INSERT INTO module_skills (module_id, skill_id, is_primary) VALUES (?, ?, 1)', [module.insertId, skill.insertId]);
@@ -397,9 +411,9 @@ async function updateModule(req, res) {
     const m = input.value;
     const moved = phaseNumber(current.phase) !== m.phase;
     await connection.query(
-      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, competencies = ?, topics = ?, task = ?, uses_computer = ?,
+      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, competencies = ?, topics = ?, task = ?, task_criteria = ?, uses_computer = ?,
          recommend_as_foundation = ?, learner_note = ?, hours = ?${moved ? ', sort_order = ?' : ''} WHERE id = ?`,
-      [m.title, phaseLabel(m.phase), m.description, m.competencies, m.topics, m.task, m.usesComputer ? 1 : 0,
+      [m.title, phaseLabel(m.phase), m.description, m.competencies, m.topics, m.task, m.taskCriteria, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, ...(moved ? [await endOfPhase(connection, m.phase)] : []), moduleId]
     );
     // The skill behind it keeps the same name and phase (its slug stays, so links don't break).
@@ -563,10 +577,13 @@ async function saveObjectiveQuestions(req, res) {
   const input = req.body?.questions;
   if (!Array.isArray(input)) return res.status(400).json({ success: false, message: 'Send the list of questions.' });
   if (input.length > MAX_QUESTIONS) return res.status(400).json({ success: false, message: `A main objective can have up to ${MAX_QUESTIONS} questions.` });
-  const questions = input.map((item) => ({
+  const questions = input.map((item, index) => ({
     moduleId: Number(item?.moduleId),
     prompt: typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '',
+    criteria: readCriteria(item?.criteria, `Question ${index + 1}`),
   }));
+  const badCriteria = questions.find((item) => item.criteria.error);
+  if (badCriteria) return res.status(400).json({ success: false, message: badCriteria.criteria.error });
   const badPrompt = questions.findIndex((item) => item.prompt.length < 5 || item.prompt.length > MAX.task);
   if (badPrompt !== -1) return res.status(400).json({ success: false, message: `Question ${badPrompt + 1}: write one plain sentence (5 to ${MAX.task} characters).` });
   const noModule = questions.findIndex((item) => !Number.isInteger(item.moduleId) || item.moduleId < 1);
@@ -587,8 +604,8 @@ async function saveObjectiveQuestions(req, res) {
     await connection.query('DELETE FROM objective_questions WHERE goal_value = ?', [value]);
     for (const [index, item] of questions.entries()) {
       await connection.query(
-        'INSERT INTO objective_questions (goal_value, module_id, prompt, sort_order) VALUES (?, ?, ?, ?)',
-        [value, item.moduleId, item.prompt, index + 1]
+        'INSERT INTO objective_questions (goal_value, module_id, prompt, criteria, sort_order) VALUES (?, ?, ?, ?, ?)',
+        [value, item.moduleId, item.prompt, item.criteria.value, index + 1]
       );
     }
     return { label: goal.label };
