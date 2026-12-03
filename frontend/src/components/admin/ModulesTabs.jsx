@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { HeaderTabs } from './Directory';
 
-// The admin Modules page's two tabs, like the Activity log's (?tab=approval):
-// the training design, and approving the modules specialists make for it.
+// The admin Modules page's tabs, like the Activity log's (?tab=approval): the
+// phases' status (?tab=status, counts the ongoing ones), the phases, their
+// modules (?tab=modules), and approving the modules specialists make for them.
 export default function ModulesTabs() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [counts, setCounts] = useState({});
@@ -29,7 +30,9 @@ export default function ModulesTabs() {
       value={searchParams.get('tab') || ''}
       onChange={choose}
       tabs={[
-        { value: '', label: 'Phases', count: counts.design_modules },
+        { value: 'status', label: 'Project status', count: counts.ongoing_phases },
+        { value: '', label: 'Phases', count: counts.phases },
+        { value: 'modules', label: 'Modules', count: counts.design_modules },
         { value: 'approval', label: 'Waiting Approval', count: counts.pending_modules, alert: counts.pending_modules > 0 },
       ]}
     />

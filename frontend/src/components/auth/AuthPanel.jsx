@@ -32,6 +32,7 @@ function LoginForm() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [error, setError] = useState('');
   const [accountNotice, setAccountNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -89,6 +90,16 @@ function LoginForm() {
             </button>
           )}
         />
+
+        <div className="-mt-2 text-right">
+          <button type="button" onClick={() => setForgotOpen((open) => !open)} aria-expanded={forgotOpen} className="text-xs font-semibold text-white/90 underline underline-offset-2 hover:text-accent-500">Forgot password?</button>
+        </div>
+        {/* No email reset: the project leader gives them a temporary password (Manage users → Reset password). */}
+        {forgotOpen && (
+          <p role="status" className="rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-sm text-white">
+            Ask the ELEVATE project leader to reset it. They’ll give you a temporary password. After you log in, change it in <span className="font-semibold">Profile</span>.
+          </p>
+        )}
 
         {error && <p role="alert" className={errorClass}>{error}</p>}
 

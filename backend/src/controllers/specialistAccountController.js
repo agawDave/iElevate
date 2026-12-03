@@ -12,7 +12,7 @@ const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssign
 //     a specialist with that email and the role on the invite.
 //   - Assigned: the admin creates the account directly and passes on the
 //     temporary password shown once.
-// The admin also edits a specialist's name, email, contact number, gender and role.
+// Once the account exists, only the specialist edits their own profile.
 
 const ROLES = ['lead_trainer', 'trainer', 'facilitator', 'resource_speaker'];
 const ROLE_LABELS = { lead_trainer: 'Lead Trainer', trainer: 'Trainer', facilitator: 'Facilitator', resource_speaker: 'Resource Speaker' };
@@ -70,24 +70,6 @@ async function createSpecialist(req, res) {
     message: `${s.fullName} can now log in as a specialist.`,
     data: { id: result.insertId, email: s.email, temporaryPassword: password },
   });
-}
-
-// The admin edits a specialist's name, email, contact number, gender and role.
-async function updateSpecialist(req, res) {
-  const id = Number(req.params.id);
-  const input = readSpecialist(req.body);
-  if (input.error) return res.status(400).json({ success: false, message: input.error });
-  const s = input.value;
-  const [[user]] = await pool.query("SELECT id, status FROM users WHERE id = ? AND user_type = 'specialist' AND role NOT IN ('admin', 'moderator')", [id]);
-  if (!user) return res.status(404).json({ success: false, message: 'Specialist not found.' });
-  if (user.status === 'deleted') return res.status(409).json({ success: false, message: 'Restore this account before editing it.' });
-  if (await emailTaken(s.email, id)) return res.status(409).json({ success: false, message: 'Another account already uses that email address.' });
-  await pool.query(
-    'UPDATE users SET full_name = ?, email = ?, mobile_number = ?, sex = ?, specialist_role = ? WHERE id = ?',
-    [s.fullName, s.email, s.mobile, s.sex, s.role, id]
-  );
-  await logActivity({ userId: req.user.id, action: 'specialist_account', targetUserId: id, details: `Edited ${s.fullName} (${ROLE_LABELS[s.role]})` });
-  res.json({ success: true, message: `${s.fullName} saved.` });
 }
 
 // ------------------------------------------------------------------- invites
@@ -240,5 +222,5 @@ async function setUserType(req, res) {
 
 module.exports = {
   setUserType,
-  ROLES, ROLE_LABELS, createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite, findInvite, getInvite,
+  ROLES, ROLE_LABELS, createSpecialist, listInvites, createInvite, revokeInvite, findInvite, getInvite, temporaryPassword,
 };

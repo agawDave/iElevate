@@ -4,6 +4,8 @@ const {
   updateUserStatus,
   deleteUser,
   restoreUser,
+  purgeUser,
+  resetPassword,
   analytics,
 } = require('../controllers/adminController');
 const { listActivity, getReport } = require('../controllers/reportController');
@@ -21,7 +23,7 @@ const { beneficiaryPortfolio } = require('../controllers/portfolioController');
 const { adminOverview } = require('../controllers/adminOverviewController');
 const { openAdminChat } = require('../controllers/messageController');
 const {
-  createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite, setUserType,
+  createSpecialist, listInvites, createInvite, revokeInvite, setUserType,
 } = require('../controllers/specialistAccountController');
 const {
   getTrainingDesign,
@@ -29,7 +31,6 @@ const {
   updatePhase,
   deletePhase,
   saveGoals,
-  saveObjectiveQuestions,
   addModule,
   updateModule,
   moveModule,
@@ -59,13 +60,14 @@ router.get('/specialist-invites', listInvites);
 router.post('/specialist-invites', createInvite);
 router.delete('/specialist-invites/:id', revokeInvite);
 router.get('/specialists/:id', getSpecialist);
-router.patch('/specialists/:id', updateSpecialist);
 router.get('/users', listUsers);
 router.patch('/users/:userId/status', updateUserStatus);
 // Switch someone between beneficiary and specialist.
 router.patch('/users/:id/user-type', setUserType);
 router.delete('/users/:userId', deleteUser);
 router.post('/users/:userId/restore', restoreUser);
+router.delete('/users/:userId/permanent', purgeUser);
+router.post('/users/:userId/reset-password', resetPassword);
 router.post('/users/:userId/chat', openAdminChat);
 
 // Training design: the ELEVATE phases (each with its year) and their modules, managed by the project leader.
@@ -75,8 +77,6 @@ router.patch('/training-design/phases/:number', updatePhase);
 router.delete('/training-design/phases/:number', deletePhase);
 // The answers to the pre-assessment's "main goal" question.
 router.put('/training-design/goals', saveGoals);
-// One main objective's pre-assessment questions (each checks a module).
-router.put('/training-design/goals/:value/questions', saveObjectiveQuestions);
 router.post('/training-design/modules', addModule);
 router.put('/training-design/modules/:moduleId', updateModule);
 router.post('/training-design/modules/:moduleId/move', moveModule);

@@ -1,6 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../config/db');
-const { recomputeElevateAssignments, promoteNextUpTopics, lockLearner } = require('../services/elevateAssignmentService');
+const { recomputeElevateAssignments, syncNextUpTopics, lockLearner } = require('../services/elevateAssignmentService');
 const { certificateMimeType, removeCertificateFile } = require('../middleware/certificateUpload');
 const { logActivity } = require('../lib/activityLog');
 
@@ -83,7 +83,7 @@ async function completeLearner(req, res) {
        WHERE user_id = ? AND skill_id = ? AND relation_type = 'wants_to_learn'`,
       [beneficiaryId, assignment.matched_skill_id]
     );
-    const started = await promoteNextUpTopics(beneficiaryId, connection);
+    const started = await syncNextUpTopics(beneficiaryId, connection);
     await recomputeElevateAssignments(beneficiaryId, connection);
     const [[certificate]] = await connection.query(
       `SELECT id, certificate_code, issued_at, file_original_name

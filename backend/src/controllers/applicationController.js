@@ -96,6 +96,7 @@ async function listOptions(req, res) {
         avatar: personById.get(option.specialistId)?.avatar_url || null,
         city: personById.get(option.specialistId)?.city || null,
         best: option.best,
+        setup: option.setup,
         reasons: option.reasons,
         module: module ? {
           title: module.title,

@@ -9,6 +9,7 @@ import ActivitiesPanel from '../components/modules/ActivitiesPanel';
 import TestsPanel from '../components/modules/TestsPanel';
 import LineIcon from '../components/ui/LineIcon';
 import { SkeletonLines } from '../components/ui/Skeleton';
+import BackLink, { lastVisit } from '../components/ui/BackLink';
 import { moduleStatusOf, testsSummary } from '../lib/moduleStatus';
 import { phaseInfo } from '../lib/topicFaces';
 
@@ -90,7 +91,7 @@ export function ModuleEditor({ topicId, admin = null }) {
   if (!data) {
     return (
       <AppLayout>
-        <Link to={backTo} className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+        <BackLink to={backTo}>Back to Modules</BackLink>
         {admin?.header}
         {error
           ? <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{error}</p>
@@ -155,7 +156,7 @@ export function ModuleEditor({ topicId, admin = null }) {
         return;
       }
       await axiosClient.post(`/elevate/my-modules/${topicId}/submit`);
-      navigate('/modules', { state: { notice: `“${form.title}” was sent to the admin for approval.` } });
+      navigate(lastVisit('/modules'), { state: { notice: `“${form.title}” was sent to the admin for approval.` } });
     } catch (requestError) {
       setError(requestError.response?.data?.message || (admin ? 'Unable to publish this module.' : 'Unable to submit your module.'));
       await load({ keepForm: true });
@@ -170,7 +171,7 @@ export function ModuleEditor({ topicId, admin = null }) {
 
   return (
     <AppLayout>
-      <Link to={backTo} className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+      <BackLink to={backTo}>Back to Modules</BackLink>
       <div className="mt-3">
         <PageHeader
           eyebrow={[topic.phase, info.name, 'Training design topic'].filter(Boolean).join(' · ')}

@@ -226,15 +226,17 @@ export function Pagination({ pagination, onPage, noun = 'results' }) {
 
 // With onRowClick, each row opens its details, and ends with a "View" button
 // (so it's clear the row opens, and it works from the keyboard).
-export function DirectoryTable({ columns, rows, rowKey = 'id', onRowClick, viewLabel = 'View', loading, error, emptyText, selectedKey }) {
-  const span = columns.length + (onRowClick ? 1 : 0);
+// showView: false drops the "View →" column (a cell then opens the row itself, e.g. the name as a button).
+export function DirectoryTable({ columns, rows, rowKey = 'id', onRowClick, viewLabel = 'View', showView = true, loading, error, emptyText, selectedKey }) {
+  const viewColumn = Boolean(onRowClick) && showView;
+  const span = columns.length + (viewColumn ? 1 : 0);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-stone-200 bg-stone-50 text-left text-xs uppercase tracking-wide text-slate-500">
             {columns.map((column) => <th key={column.key} className={`px-4 py-3 font-semibold ${column.align === 'right' ? 'text-right' : ''}`}>{column.label}</th>)}
-            {onRowClick && <th className="px-4 py-3"><span className="sr-only">Details</span></th>}
+            {viewColumn && <th className="px-4 py-3"><span className="sr-only">Details</span></th>}
           </tr>
         </thead>
         <tbody>
@@ -255,7 +257,7 @@ export function DirectoryTable({ columns, rows, rowKey = 'id', onRowClick, viewL
                   {column.render ? column.render(row) : row[column.key] ?? '—'}
                 </td>
               ))}
-              {onRowClick && (
+              {viewColumn && (
                 <td className="px-4 py-3 text-right">
                   <button
                     type="button"
@@ -308,6 +310,12 @@ export function StatusBadge({ status }) {
   };
   return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${styles[status] || 'bg-stone-100 text-slate-600'}`}>{status}</span>;
 }
+
+// The white buttons in a person's View panel (Message is the orange one).
+export const panelButtonClass = 'inline-block rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-brand-700 hover:bg-stone-50 disabled:opacity-50';
+
+// A table cell's value, or a grey "Not set".
+export const orNotSet = (value) => value || <span className="text-slate-400">Not set</span>;
 
 export function DetailRow({ label, children }) {
   return (

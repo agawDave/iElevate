@@ -13,6 +13,12 @@ function parseJson(value, fallback) {
   }
 }
 
+// A perfect pre-test: the learner already knows the module (tested out), so the
+// materials are optional and the specialist may mark it completed right away.
+function testedOut(row) {
+  return Boolean(row && Number(row.total) > 0 && Number(row.score) === Number(row.total));
+}
+
 function attemptDto(row) {
   return row ? { score: Number(row.score), total: Number(row.total), takenAt: row.taken_at } : null;
 }
@@ -106,4 +112,4 @@ const preTestDoneSql = (moduleColumn, specialistColumn) => `(
              WHERE pre_certificate.module_id = ${moduleColumn} AND pre_certificate.user_id = ?)
 )`;
 
-module.exports = { loadTestState, loadFaceToFace, faceToFaceDto, attemptDto, attemptReview, parseJson, KIND_COUNTS_SQL, kindCounts, preTestDoneSql };
+module.exports = { loadTestState, loadFaceToFace, faceToFaceDto, attemptDto, testedOut, attemptReview, parseJson, KIND_COUNTS_SQL, kindCounts, preTestDoneSql };

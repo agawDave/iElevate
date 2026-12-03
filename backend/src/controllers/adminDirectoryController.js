@@ -2,6 +2,9 @@ const { pool } = require('../config/db');
 const { loadPairs, countByStatus, weeklyTrend } = require('../lib/elevateAnalytics');
 const { offeredOrInUseSql } = require('../lib/programPhases');
 const { loadOwnSkills } = require('./ownSkillController');
+const { loadLatestResults } = require('./skillCheckController');
+const { loadPreferredSetups } = require('../services/elevateAssignmentService');
+const { evaluateMatch } = require('../lib/elevatePreferredSetup');
 
 // Admin directories: searchable, filterable, server-side paginated lists of
 // beneficiaries, specialists, specialist-submitted modules and user accounts,
@@ -115,7 +118,7 @@ async function listBeneficiaries(req, res) {
     params
   );
   const [rows] = await pool.query(
-    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.age,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.age, u.mobile_number,
             u.city, u.province, c.barangay, u.created_at, u.last_login_at,
             (SELECT COUNT(*) FROM elevate_module_assignments a
              WHERE a.beneficiary_id = u.id AND a.assignment_status = 'assigned') AS topics_matched,
@@ -173,7 +176,7 @@ async function getBeneficiary(req, res) {
   const user = users[0];
   if (!user) return res.status(404).json({ success: false, message: 'Beneficiary not found' });
   const [topics] = await pool.query(
-    `SELECT a.module_id, lm.title, lm.phase, a.assignment_status, a.waiting_reason,
+    `SELECT a.module_id, lm.title, lm.phase, a.assignment_status, a.waiting_reason, a.specialist_id,
             IF(a.assignment_status IN ('pending', 'assigned'), s.full_name, NULL) AS specialist_name, cert.issued_at AS completed_at,
             cert.id AS certificate_id, cert.file_storage_name IS NOT NULL AS certificate_has_file
      FROM elevate_module_assignments a
@@ -185,18 +188,28 @@ async function getBeneficiary(req, res) {
     [user.id]
   );
   const pairStatus = new Map((await loadPairs({ beneficiaryId: user.id })).map((pair) => [Number(pair.module_id), pair.status]));
+  // The setup match with the specialist they applied to or learn with, from
+  // both preferred setups as they are now. null when the setups no longer fit.
+  const withSpecialist = topics.filter((topic) => topic.specialist_name && topic.specialist_id);
+  const setups = await loadPreferredSetups(pool, [user.id, ...new Set(withSpecialist.map((topic) => Number(topic.specialist_id)))]);
+  const setupOf = (topic) => (withSpecialist.includes(topic)
+    ? evaluateMatch(setups.get(Number(user.id)), setups.get(Number(topic.specialist_id))).setup || null
+    : null);
   res.json({
     success: true,
     data: {
       ...user,
       // Skills they added to their skill profile themselves.
       own_skills: await loadOwnSkills(user.id),
+      // The latest pre-assessment: each module's readiness and how it was computed.
+      skill_check: (await loadLatestResults(user.id)).results,
       learning_modes: parseJsonList(user.learning_modes),
       availability: parseJsonList(user.availability),
       topics: topics.map((topic) => ({
         ...topic,
         certificate_has_file: Boolean(topic.certificate_has_file),
         progress: pairStatus.get(Number(topic.module_id)) || null,
+        setup: setupOf(topic),
       })),
     },
   });
@@ -250,6 +263,7 @@ async function listSpecialists(req, res) {
   const [rows] = await pool.query(
     `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.city, u.province, u.created_at, u.last_login_at,
             u.specialist_role, u.mobile_number, u.sex,
+            EXISTS (SELECT 1 FROM specialist_invites i WHERE i.used_by = u.id) AS joined_by_invite,
             (SELECT GROUP_CONCAT(lm.title ORDER BY lm.sort_order SEPARATOR ', ')
              FROM user_skills us
              JOIN module_skills ms ON ms.skill_id = us.skill_id AND ms.is_primary = 1
@@ -288,7 +302,8 @@ async function getSpecialist(req, res) {
   const [users] = await pool.query(
     `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.mobile_number, u.school_or_org, u.specialist_role,
             u.country, u.province, u.city, c.barangay, c.learning_modes, c.availability,
-            u.created_at, u.last_login_at
+            u.created_at, u.last_login_at,
+            EXISTS (SELECT 1 FROM specialist_invites i WHERE i.used_by = u.id) AS joined_by_invite
      FROM users u
      LEFT JOIN user_learning_circumstances c ON c.user_id = u.id
      WHERE u.id = ? AND u.user_type = 'specialist'`,
@@ -394,6 +409,8 @@ async function navCounts(req, res) {
        (SELECT COUNT(*) FROM users WHERE status <> 'deleted') AS users,
        (SELECT COUNT(*) FROM specialist_modules WHERE status = 'pending') AS pending_modules,
        (SELECT COUNT(*) FROM learning_modules WHERE is_elevate_program = 1 AND approval_status = 'approved' AND is_hidden = 0) AS design_modules,
+       (SELECT COUNT(*) FROM program_phases WHERE status = 'ongoing') AS ongoing_phases,
+       (SELECT COUNT(*) FROM program_phases) AS phases,
        (SELECT COUNT(*) FROM elevate_module_assignments WHERE assignment_status = 'waiting') AS waiting_topics,
        ${UNREAD_FROM_TYPE('beneficiary')} AS unread_beneficiaries,
        ${UNREAD_FROM_TYPE('specialist')} AS unread_specialists`,

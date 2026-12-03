@@ -32,7 +32,7 @@ $about = @{
   elevate_learner_profiles     = "The skill check's questions about the beneficiary: goal, computer experience, phases already done, and background."
   elevate_module_assignments   = 'Each beneficiary''s ELEVATE topics and where they are with each one: suggested, applied, accepted, waiting, with which specialist and why.'
   elevate_skill_assessments    = 'Skill check results for each skill: the self-rating, the check questions, the level found, and the outcome.'
-  learning_modules             = 'The ELEVATE topics from the training design: phase, title, description and hours.'
+  learning_modules             = 'The ELEVATE topics from the training design: phase, title, description, hours, the pre-assessment criteria (assessment_criteria) and the main objectives each is asked under (goal_tracks).'
   messages                     = 'The messages in each conversation, with attachments and when they were read.'
   module_activities            = 'Activities a specialist writes for a topic: multiple choice, written tasks and file tasks.'
   module_activity_answers      = "Beneficiaries' answers to the activities, with the specialist's feedback and rubric scores."
@@ -45,9 +45,9 @@ $about = @{
   module_skills                = 'Which skill each ELEVATE topic teaches (links learning_modules to skills).'
   module_test_attempts         = "Beneficiaries' pre-test and post-test scores, each with a copy of the questions as they were."
   module_test_questions        = 'The pre-test and post-test questions a specialist writes for a topic.'
-  objective_questions          = 'The pre-assessment questions under each main objective, written by the admin: each is rated Never / With help / On my own and checks one module; a module''s ratings are averaged to place the beneficiary.'
+  objective_questions          = 'No longer used: since 2026-12-03 the pre-assessment criteria are on each module (learning_modules.assessment_criteria). Safe to drop.'
   module_prerequisites         = 'Which modules a module needs first (a topic waits as "next up" until the beneficiary can do them).'
-  program_goals                = 'The main objectives: the answers to the pre-assessment''s "What is your main objective in joining ELEVATE?" question, managed by the admin; each has its questions (objective_questions), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).'
+  program_goals                = 'The main objectives: the answers to the pre-assessment''s "What is your main objective in joining ELEVATE?" question, managed by the admin; each module lists the ones it''s asked under (learning_modules.goal_tracks), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).'
   program_phases               = 'The ELEVATE phases: number, name and the year each was created (its modules have learning_modules.phase).'
   portfolio_items              = 'What beneficiaries add to their portfolio: projects, awards, photos, licenses, trainings and letters.'
   skill_categories             = 'Groups of skills: the ELEVATE phases.'
@@ -63,12 +63,11 @@ $about = @{
 $reference = [ordered]@{
   skill_categories = @{ about = 'The ELEVATE phases, as skill categories.' }
   skills           = @{ about = 'The skills behind the ELEVATE topics.' }
-  learning_modules = @{ about = 'The ELEVATE modules from the training design, with each one''s pre-assessment task and goals.' }
+  learning_modules = @{ about = 'The ELEVATE modules from the training design, with each one''s pre-assessment criteria and main objectives.' }
   module_skills    = @{ about = 'Which skill each ELEVATE topic teaches.' }
   module_prerequisites = @{ about = 'Which modules a module needs first.' }
   program_phases       = @{ about = 'The ELEVATE phases, with the year each was created.' }
   program_goals        = @{ about = 'The main objectives beneficiaries choose from in the pre-assessment.' }
-  objective_questions  = @{ about = 'The pre-assessment questions under each main objective, each checking one module.' }
 }
 
 # Database settings from backend\.env (the password stays in this process only).

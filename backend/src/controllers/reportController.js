@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { offeredOrInUseSql } = require('../lib/programPhases');
-const { loadFaceToFace } = require('../lib/moduleTests');
+const { loadFaceToFace, testedOut } = require('../lib/moduleTests');
 const { STEPS, progressStep, attentionReason } = require('../lib/reportProgress');
 const { barangayKey } = require('../lib/elevatePreferredSetup');
 
@@ -16,7 +16,7 @@ const ACTIONS = [
   'activity_created', 'activity_answered', 'answer_reviewed', 'module_test',
   'certificate_issued', 'topic_reopened', 'portfolio_added', 'recommendation_requested', 'recommendation_written',
   'module_submitted', 'module_approved', 'module_changes_requested',
-  'training_design', 'specialist_account',
+  'training_design', 'specialist_account', 'account_deleted', 'account_restored', 'account_purged', 'password_reset',
 ];
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_SPAN_DAYS = 3 * 366;
@@ -596,6 +596,9 @@ async function getReport(req, res) {
     const pre = rows.filter((row) => row.test_kind === 'pre');
     const post = rows.filter((row) => row.test_kind === 'post');
     const both = post.map((row) => ({ post: row, pre: preTestOf.get(pairKey(row.module_id, row.beneficiary_id)) })).filter((item) => item.pre);
+    // A perfect pre-test can't go higher, so tested-out learners are counted
+    // on their own and left out of "improved".
+    const comparable = both.filter((item) => !testedOut(item.pre));
     return {
       preTaken: pre.length,
       postTaken: post.length,
@@ -604,7 +607,9 @@ async function getReport(req, res) {
       both: both.length,
       bothPreAverage: averagePercent(both.map((item) => item.pre)),
       bothPostAverage: averagePercent(both.map((item) => item.post)),
-      improved: both.filter((item) => percentOf(item.post) > percentOf(item.pre)).length,
+      testedOut: pre.filter(testedOut).length,
+      comparable: comparable.length,
+      improved: comparable.filter((item) => percentOf(item.post) > percentOf(item.pre)).length,
     };
   };
   const testsByTopic = topics

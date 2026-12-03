@@ -8,6 +8,7 @@ import LineIcon from '../../components/ui/LineIcon';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import { adminModuleBuilderPath, contentSummary, moduleStatusOf } from '../../lib/moduleStatus';
 import { ModuleEditor } from '../SpecialistModuleEditor';
+import BackLink from '../../components/ui/BackLink';
 
 // Admin → Modules → a module's content. Module content belongs to a specialist
 // (beneficiaries learn from the specialist they're matched to), so the admin
@@ -57,7 +58,7 @@ export default function AdminModuleBuilder() {
 
   return (
     <AppLayout>
-      <Link to="/admin/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+      <BackLink to="/admin/modules">Back to Modules</BackLink>
       <div className="mt-3">
         <PageHeader
           eyebrow={list ? `${list.topic.phase} · Module content` : 'Module content'}

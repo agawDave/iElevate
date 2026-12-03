@@ -1,5 +1,6 @@
 const express = require('express');
 const multer = require('multer');
+const rateLimit = require('express-rate-limit');
 const path = require('path');
 const { requireAuth } = require('../middleware/authMiddleware');
 const { storageDirectory } = require('../config/storage');
@@ -9,6 +10,7 @@ const {
 	getPublicProfile,
 	getMyPreferredSetup,
 	updateMyPreferredSetup,
+	changeMyPassword,
 } = require('../controllers/userController');
 const { listMyOwnSkills, addOwnSkill, updateOwnSkill, removeOwnSkill } = require('../controllers/ownSkillController');
 
@@ -27,6 +29,9 @@ const upload = multer({
 
 router.get('/me', requireAuth, getMyProfile);
 router.patch('/me', requireAuth, upload.single('avatar'), updateMyProfile);
+// Wrong current passwords count, so a signed-in session can't be used to guess it.
+const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, skipSuccessfulRequests: true, message: { success: false, message: 'Too many tries. Please wait 15 minutes and try again.' } });
+router.put('/me/password', requireAuth, passwordLimiter, changeMyPassword);
 router.get('/me/preferred-setup', requireAuth, getMyPreferredSetup);
 router.put('/me/preferred-setup', requireAuth, updateMyPreferredSetup);
 // A beneficiary's own skills (their skill profile on My Learning Plan).

@@ -1,10 +1,12 @@
 import Sidebar from './Sidebar';
 import AppFooter from './AppFooter';
+import { useRememberPage } from '../ui/BackLink';
 
 // The sidebar, and the page centred in the space beside it (so wide screens
 // don't leave a big empty area on the right), with the footer at the bottom
 // (at the bottom of the window when the page is short).
 export default function AppLayout({ children }) {
+  useRememberPage();
   return (
     <div className="min-h-screen bg-stone-50 text-slate-900 flex flex-col lg:flex-row print:block print:bg-white">
       <Sidebar />

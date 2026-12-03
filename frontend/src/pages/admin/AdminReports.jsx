@@ -738,7 +738,7 @@ export default function AdminReports() {
             )}
           >
             <Stats items={[
-              { label: 'Pre-tests taken', value: tests.preTaken, note: `average ${percent(tests.preAverage)}` },
+              { label: 'Pre-tests taken', value: tests.preTaken, note: `average ${percent(tests.preAverage)}${tests.testedOut ? ` · ${tests.testedOut} tested out (perfect score)` : ''}` },
               { label: 'Post-tests taken', value: tests.postTaken, note: `average ${percent(tests.postAverage)}` },
               {
                 label: 'Took both: pre → post',
@@ -747,7 +747,7 @@ export default function AdminReports() {
                   ? `${count(tests.both, 'beneficiary', 'beneficiaries')} · ${tests.bothPostAverage - tests.bothPreAverage >= 0 ? '+' : ''}${tests.bothPostAverage - tests.bothPreAverage} points`
                   : 'No post-tests in this period',
               },
-              { label: 'Improved', value: tests.both ? `${tests.improved} of ${tests.both}` : '—', note: 'scored higher on the post-test' },
+              { label: 'Improved', value: tests.comparable ? `${tests.improved} of ${tests.comparable}` : '—', note: 'scored higher on the post-test; tested-out beneficiaries not counted' },
             ]}
             />
             <PrintBlock id="tests-by-topic" title="Tests by topic" className="">
@@ -756,7 +756,7 @@ export default function AdminReports() {
                 emptyText="No topic tests were taken in this period."
                 columns={[
                   { label: 'Topic', render: (row) => <><p className="text-slate-900">{row.title}</p><p className="text-xs text-slate-500">{row.phase}</p></> },
-                  { label: 'Pre-tests', align: 'right', render: (row) => row.preTaken },
+                  { label: 'Pre-tests', align: 'right', render: (row) => <>{row.preTaken}{row.testedOut > 0 && <span className="block text-xs text-slate-500">{row.testedOut} tested out</span>}</> },
                   { label: 'Avg pre-test', align: 'right', render: (row) => percent(row.preAverage) },
                   { label: 'Post-tests', align: 'right', render: (row) => row.postTaken },
                   { label: 'Avg post-test', align: 'right', render: (row) => percent(row.postAverage) },

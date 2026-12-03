@@ -1,7 +1,12 @@
+const fs = require('fs');
+const path = require('path');
 const { pool } = require('../config/db');
+const { storageDirectory } = require('../config/storage');
 const { programAnalytics } = require('../lib/elevateAnalytics');
 const { logActivity } = require('../lib/activityLog');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
+const { temporaryPassword } = require('./specialistAccountController');
+const bcrypt = require('bcrypt');
 
 const ADMIN_ROLES = ['admin', 'moderator'];
 
@@ -135,10 +140,89 @@ async function restoreUser(req, res) {
   res.json({ success: true, message: `${account.full_name}'s account was restored. They can sign in again.` });
 }
 
+// Someone forgot their password: the admin gets a new temporary password to
+// give them (shown once, like when adding a specialist). They change it in Profile.
+async function resetPassword(req, res) {
+  if (String(req.params.userId) === String(req.user.id)) {
+    return res.status(400).json({ success: false, message: 'You can’t reset your own password here.' });
+  }
+  const [[account]] = await pool.query('SELECT id, full_name, email, role, status FROM users WHERE id = ?', [req.params.userId]);
+  if (!account) return res.status(404).json({ success: false, message: 'User not found' });
+  if (account.status === 'deleted') {
+    return res.status(409).json({ success: false, message: `${account.full_name}'s account is deleted. Restore it first.` });
+  }
+  // The built-in admin's password comes from ADMIN_PASSWORD whenever the server starts.
+  if (process.env.ADMIN_USERNAME && account.email === process.env.ADMIN_USERNAME) {
+    return res.status(409).json({ success: false, message: 'The built-in admin’s password is set on the server (ADMIN_PASSWORD).' });
+  }
+  if (ADMIN_ROLES.includes(account.role) && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Only an admin can reset another admin’s or moderator’s password.' });
+  }
+  const password = temporaryPassword();
+  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(password, 12), account.id]);
+  await logActivity({ userId: req.user.id, action: 'password_reset', targetUserId: account.id });
+  res.json({ success: true, message: `${account.full_name}'s password was reset.`, data: { temporaryPassword: password } });
+}
+
+// Erases a deleted account for good: its rows go with it (every foreign key to
+// users cascades or clears), then its uploaded files. Certificates it issued
+// stay with the beneficiaries. This can't be undone.
+async function purgeUser(req, res) {
+  const connection = await pool.getConnection();
+  let account;
+  let files;
+  try {
+    await connection.beginTransaction();
+    const found = await findManagedAccount(req, connection);
+    if (found.refuse) {
+      await connection.rollback();
+      return res.status(found.refuse).json({ success: false, message: found.message });
+    }
+    account = found.account;
+    if (account.status !== 'deleted') {
+      await connection.rollback();
+      return res.status(409).json({ success: false, message: `Delete ${account.full_name}'s account first. Then it can be deleted permanently from the Deleted filter.` });
+    }
+    const id = account.id;
+    [files] = await connection.query(
+      `SELECT 'certificates' AS folder, file_storage_name AS name FROM module_certificates WHERE user_id = ?
+       UNION ALL SELECT 'activity-files', file_storage_name FROM module_activity_answers WHERE beneficiary_id = ?
+       UNION ALL SELECT 'activity-files', file_storage_name FROM module_activities WHERE specialist_id = ?
+       UNION ALL SELECT 'activity-files', file_storage_name FROM portfolio_items WHERE user_id = ?
+       UNION ALL SELECT 'activity-files', file_storage_name FROM career_profiles WHERE user_id = ?
+       UNION ALL SELECT 'module-resources', storage_filename FROM module_resources WHERE uploaded_by = ?
+       UNION ALL SELECT 'uploads', SUBSTRING_INDEX(avatar_url, '/', -1) FROM users WHERE id = ? AND avatar_url LIKE '%/uploads/%'`,
+      [id, id, id, id, id, id, id]
+    );
+    await connection.query('DELETE FROM users WHERE id = ?', [id]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  for (const { folder, name } of files.filter((file) => file.name)) {
+    // A material file can be shared with another module, and the training-design PDFs ship with the code.
+    if (folder === 'module-resources') {
+      if (/^elevate-phase-\d+\.pdf$/.test(name)) continue;
+      const [stillUsed] = await pool.query('SELECT 1 FROM module_resources WHERE storage_filename = ? LIMIT 1', [name]);
+      if (stillUsed.length) continue;
+    }
+    await fs.promises.unlink(path.join(storageDirectory(folder), path.basename(name))).catch((error) => {
+      if (error.code !== 'ENOENT') console.error('Could not remove file of a purged account', folder, name, error.message);
+    });
+  }
+  // Their learners go back to choosing a specialist; completed topics keep their certificate.
+  if (account.user_type === 'specialist') await recomputeAssignmentsForSpecialist();
+  await logActivity({ userId: req.user.id, action: 'account_purged', details: account.full_name });
+  res.json({ success: true, message: `${account.full_name}'s account was deleted permanently.` });
+}
+
 // Program analytics: new (incoming), ongoing and completed learners per topic,
 // and each specialist's counts and weekly trend.
 async function analytics(req, res) {
   res.json({ success: true, data: await programAnalytics() });
 }
 
-module.exports = { analytics, updateUserStatus, deleteUser, restoreUser };
+module.exports = { analytics, updateUserStatus, deleteUser, restoreUser, purgeUser, resetPassword };

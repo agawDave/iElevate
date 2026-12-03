@@ -1,5 +1,6 @@
 // Skill-check results: one row per topic with its level (0 to 3), band, and
 // what happens next. Mirrors the scoring in backend/src/lib/elevateSkillCheck.js.
+import { CapabilityBreakdown, capabilityOf } from './Capability';
 
 const BAND_LABELS = {
   beginner: 'Beginner',
@@ -36,14 +37,10 @@ const GROUPS = [
   },
 ];
 
-// Level 0 / 1 / 2 = the learner's answer: Never / With help / On my own.
-const ANSWER_LABELS = ['You answered: Never', 'You answered: With help', 'You answered: On my own'];
-
 // Topics they weren't asked about (moved up a level, or never used a computer) have no answer.
 function AnswerNote({ result }) {
   if (result.selfScore === null || result.selfScore === undefined) return <span className="text-xs text-slate-500">Not asked</span>;
-  const label = ANSWER_LABELS[Math.round(Number(result.level))];
-  return label ? <span className="text-xs text-slate-500">{label}</span> : null;
+  return <span className="text-xs font-semibold text-slate-700">Capability {capabilityOf(result)}%</span>;
 }
 
 export default function SkillCheckResults({ results }) {
@@ -80,6 +77,7 @@ export default function SkillCheckResults({ results }) {
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-800">{result.title}</p>
                     {result.reason && <p className="text-xs text-slate-500">{result.reason}</p>}
+                    <CapabilityBreakdown result={result} />
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <AnswerNote result={result} />

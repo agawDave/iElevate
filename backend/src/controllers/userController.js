@@ -1,3 +1,4 @@
+const bcrypt = require('bcrypt');
 const { pool } = require('../config/db');
 const {
   preferredSetupFromRow,
@@ -343,10 +344,30 @@ async function updateMyPreferredSetup(req, res) {
   res.json({ success: true, message: 'Preferred setup saved', data: { ...value, complete: isComplete(value, userType) } });
 }
 
+// Change your own password (e.g. the temporary one from the project leader).
+async function changeMyPassword(req, res) {
+  const { currentPassword, newPassword } = req.body || {};
+  // bcrypt only uses a password's first 72 bytes.
+  if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 72) {
+    return res.status(400).json({ success: false, message: 'Your new password needs 8 to 72 characters.' });
+  }
+  const [[account]] = await pool.query('SELECT email, password_hash FROM users WHERE id = ?', [req.user.id]);
+  if (!account) return res.status(404).json({ success: false, message: 'User not found' });
+  if (process.env.ADMIN_USERNAME && account.email === process.env.ADMIN_USERNAME) {
+    return res.status(409).json({ success: false, message: 'The built-in admin’s password is set on the server (ADMIN_PASSWORD).' });
+  }
+  const matches = typeof currentPassword === 'string' && account.password_hash
+    && await bcrypt.compare(currentPassword, account.password_hash);
+  if (!matches) return res.status(400).json({ success: false, message: 'Your current password isn’t right.' });
+  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.user.id]);
+  res.json({ success: true, message: 'Password changed. Use the new one next time you log in.' });
+}
+
 module.exports = {
   getMyProfile,
   updateMyProfile,
   getPublicProfile,
   getMyPreferredSetup,
   updateMyPreferredSetup,
+  changeMyPassword,
 };

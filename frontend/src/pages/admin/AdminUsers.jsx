@@ -3,6 +3,7 @@ import AppLayout from '../../components/layout/AppLayout';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../context/ConfirmContext';
+import { CopyBox } from '../../components/admin/SpecialistAccounts';
 import {
   AdminHeader,
   DateCell,
@@ -32,6 +33,7 @@ export default function AdminUsers() {
   const { rows, pagination, extra, loading, error, params, setParam, clearAll, reload } = useDirectory('/admin/users', { sort: 'newest' });
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState('');
+  const [newPassword, setNewPassword] = useState(null); // after a reset: { name, email, password }, shown once
   const counts = extra.counts || {};
   const filtered = Object.keys(params).some((key) => !['sort', 'page', 'type'].includes(key));
   const actionButton = 'rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50';
@@ -74,6 +76,34 @@ export default function AdminUsers() {
     run(account, () => axiosClient.post(`/admin/users/${account.id}/restore`), `${account.full_name}'s account was restored.`);
   }
 
+  async function purgeAccount(account) {
+    const what = account.user_type === 'specialist'
+      ? 'their modules and materials, chats, sessions, and the test results of their learners. Their learners go back to choosing a specialist; certificates they issued stay with the beneficiaries.'
+      : 'their pre-assessment, topics, chats, sessions, test results, certificates, portfolio and uploaded files.';
+    if (!await confirm({
+      title: `Delete ${account.full_name} permanently?`,
+      message: `This can’t be undone, and the account can’t be restored. Everything in it is erased: ${what}`,
+      confirmLabel: 'Delete permanently',
+      danger: true,
+    })) return;
+    run(account, () => axiosClient.delete(`/admin/users/${account.id}/permanent`), `${account.full_name}'s account was deleted permanently.`);
+  }
+
+  async function resetPassword(account) {
+    if (!await confirm({ title: `Reset ${account.full_name}'s password?`, message: 'Their current password stops working. You get a temporary password to give them, and they can change it in their Profile.', confirmLabel: 'Reset password' })) return;
+    setBusyId(account.id);
+    setNotice('');
+    setNewPassword(null);
+    try {
+      const response = await axiosClient.post(`/admin/users/${account.id}/reset-password`);
+      setNewPassword({ name: account.full_name, email: account.email, password: response.data.data.temporaryPassword });
+    } catch (requestError) {
+      setNotice(requestError.response?.data?.message || 'Unable to reset this password.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const columns = [
     { key: 'name', label: 'Account', render: (row) => <PersonCell name={row.full_name} detail={row.email} avatar={row.avatar_url} note={String(row.id) === String(user?.id) ? '(you)' : ''} /> },
     { key: 'type', label: 'Type', render: accountType },
@@ -100,6 +130,8 @@ export default function AdminUsers() {
       render: (row) => (String(row.id) === String(user?.id) ? <span className="text-xs text-slate-400">—</span> : (
         <span className="inline-flex flex-wrap justify-end gap-2">
           {row.status === 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => restoreAccount(row)} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Restore</button>}
+          {row.status === 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => purgeAccount(row)} className={`${actionButton} border-red-300 text-red-700 hover:bg-red-50`}>Delete permanently</button>}
+          {row.status !== 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => resetPassword(row)} className={`${actionButton} border-stone-300 text-slate-700 hover:bg-stone-50`}>Reset password</button>}
           {row.status === 'active' && <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'suspended')} className={`${actionButton} border-amber-300 text-amber-800 hover:bg-amber-50`}>Suspend</button>}
           {row.status === 'suspended' && <button type="button" disabled={busyId === row.id} onClick={() => setStatus(row, 'active')} className={`${actionButton} border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>Activate</button>}
           {row.status !== 'deleted' && <button type="button" disabled={busyId === row.id} onClick={() => deleteAccount(row)} className={`${actionButton} border-red-300 text-red-700 hover:bg-red-50`}>Delete</button>}
@@ -133,6 +165,18 @@ export default function AdminUsers() {
       </AdminHeader>
 
       {notice && <p role="status" className="mb-4 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm text-slate-700">{notice}</p>}
+      {newPassword && (
+        <section role="status" className="mb-4 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm text-emerald-900"><span className="font-semibold">{newPassword.name}&apos;s password was reset.</span> Give them this temporary password privately. It&apos;s shown only this once, and they can change it in their Profile.</p>
+            <button type="button" onClick={() => setNewPassword(null)} className="shrink-0 text-sm font-semibold text-emerald-800 hover:underline">Done</button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <CopyBox label="Email" value={newPassword.email} />
+            <CopyBox label="Temporary password" value={newPassword.password} />
+          </div>
+        </section>
+      )}
 
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <DirectoryTable columns={columns} rows={rows} loading={loading} error={error} emptyText={filtered ? 'No accounts match these filters.' : 'No accounts yet.'} />

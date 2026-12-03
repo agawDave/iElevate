@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+import BackLink from '../components/ui/BackLink';
 import AppLayout from '../components/layout/AppLayout';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
@@ -95,9 +96,24 @@ function TestPanel({ moduleId, kind, test, completed, postReady, postWaiting, on
           <p className="text-sm text-emerald-800">Your pre-test score</p>
           <p className="text-3xl font-extrabold tabular-nums text-emerald-900">{attempt.score} of {attempt.total}</p>
         </div>
-        <p className="mt-3 text-sm text-slate-600">The materials are open now. After you study them, the post-test shows what you learned.</p>
-        {onStudy && (
-          <button type="button" onClick={onStudy} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Study the materials →</button>
+        {test.testedOut ? (
+          <>
+            <p className="mt-3 text-sm text-slate-600">
+              <span className="font-semibold text-emerald-800">A perfect score: you already know this module.</span> The materials are optional.
+              {test.post ? '' : onFinish ? ' Take the post-test when you’re ready, or your specialist can mark you completed.' : ' Your specialist can mark you completed.'}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              {onFinish && <button type="button" onClick={onFinish} className="rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Take the post-test now →</button>}
+              {onStudy && <button type="button" onClick={onStudy} className="rounded-lg border border-brand-600 bg-white px-5 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">Look at the materials</button>}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-3 text-sm text-slate-600">The materials are open now. After you study them, the post-test shows what you learned.</p>
+            {onStudy && (
+              <button type="button" onClick={onStudy} className="mt-4 rounded-lg bg-accent-500 px-5 py-2.5 text-sm font-semibold text-brand-900 hover:bg-accent-550">Study the materials →</button>
+            )}
+          </>
         )}
       </div>
     );
@@ -380,7 +396,7 @@ export default function ModulePage() {
   if (error) {
     return (
       <AppLayout>
-        <Link to="/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+        <BackLink to="/modules">Back to Modules</BackLink>
         <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">{error}</p>
       </AppLayout>
     );
@@ -416,14 +432,15 @@ export default function ModulePage() {
   else if (preFirst) next = { label: 'Take the pre-test', onClick: () => goTo('pre') };
   else if (postReady) next = { label: 'Take the post-test', onClick: () => goTo('post') };
   else if (test.post) next = { note: `Done! ${firstName} will mark you completed.` };
-  else if (resources.length) next = { label: 'Study the materials', onClick: () => goTo('materials') };
+  else if (test.testedOut && !canFinish) next = { note: `A perfect pre-test! ${firstName} can mark you completed.` };
+  else if (resources.length && !test.testedOut) next = { label: 'Study the materials', onClick: () => goTo('materials') };
   else if (canFinish) next = { label: 'Take the post-test', onClick: () => goTo('post') };
   else next = { note: `${firstName} hasn't added the post-test yet.` };
 
   return (
     <AppLayout>
       <div>
-        <Link to="/modules" className="text-sm text-slate-500 hover:text-brand-600">← Back to Modules</Link>
+        <BackLink to="/modules">Back to Modules</BackLink>
         <ModuleHero module={module} specialist={specialist} completed={completed} chatLink={chatLink} next={next} />
 
         {completed && data.certificate && (
@@ -457,7 +474,7 @@ export default function ModulePage() {
           {current === 'materials' && !preFirst && (
             <article className="rounded-2xl border border-stone-200 bg-white p-6">
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Materials from {firstName}</p>
-              <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">Study these before the post-test</h3>
+              <h3 className="mb-4 mt-1 text-lg font-semibold text-slate-900">{test?.testedOut ? 'Optional: your pre-test was perfect' : 'Study these before the post-test'}</h3>
               <MaterialsList resources={resources} />
               {activities.length > 0 && (
                 <button type="button" onClick={() => setCurrent('activities')} className="mt-4 rounded-lg border border-brand-600 bg-white px-5 py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">

@@ -3,7 +3,7 @@ const { logActivity } = require('../lib/activityLog');
 const { parseGoals } = require('../lib/programPhases');
 const { checkActivityFile, removeActivityFile, TYPE_MESSAGE } = require('../middleware/activityFileUpload');
 const { recordLearningSession, recordModuleOpened } = require('../lib/learningSessions');
-const { loadTestState, loadFaceToFace, attemptDto, attemptReview, KIND_COUNTS_SQL, kindCounts } = require('../lib/moduleTests');
+const { loadTestState, loadFaceToFace, attemptDto, attemptReview, testedOut, KIND_COUNTS_SQL, kindCounts } = require('../lib/moduleTests');
 
 // A learner's module page and progress on their topics, and the specialist's
 // view of their learners: pre-test and post-test scores and face-to-face hours.
@@ -356,6 +356,7 @@ async function learnerTestView(beneficiaryId, assignment, faceToFace, completed)
     counts,
     pre: attemptDto(state.pre),
     post: attemptDto(state.post),
+    testedOut: testedOut(state.pre),
     preOpen,
     postOpen,
     // The questions of the test that can be taken now.

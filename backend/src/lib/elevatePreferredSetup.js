@@ -171,55 +171,80 @@ function fitsFreeTime(slots, startsAt, endsAt) {
     && from >= TIME_BLOCK_HOURS[time][0] && to <= TIME_BLOCK_HOURS[time][1]);
 }
 
-// Compares one beneficiary with one specialist who teaches the topic.
-// An unknown preferred setup (not filled in yet) neither blocks nor adds to a match.
+// The preferred-setup match, out of 100: learning mode 30, schedule 50 (50 ×
+// the share of the beneficiary's free times the specialist is also free) and
+// distance 20 (same barangay 20, same city 10). Distance counts only when face
+// to face is possible; otherwise the match is out of 80, scaled to a percent.
+const SETUP_MAX = { mode: 30, schedule: 50, distance: 20 };
+
+// Compares one beneficiary with one specialist who teaches the topic. A shared
+// learning mode and at least one shared free time are required. An unknown
+// preferred setup (not filled in yet) doesn't block, but earns no points.
+// score is the setup match percent; setup is how it was computed:
+// { percent, items: [{ key, label, detail, points, max }] }.
 function evaluateMatch(learner, specialist) {
   const reasons = [];
-  let score = 0;
+  const items = [];
 
   const learnerModes = feasibleModes(learner);
   const specialistModes = specialist?.learningModes?.length ? specialist.learningModes : null;
   let sharedModes = learnerModes || specialistModes;
+  const mode = { key: 'mode', label: 'Learning mode', detail: 'Not set yet', points: 0, max: SETUP_MAX.mode };
   if (learnerModes && specialistModes) {
-    sharedModes = learnerModes.filter((mode) => specialistModes.includes(mode));
+    sharedModes = learnerModes.filter((item) => specialistModes.includes(item));
     if (!sharedModes.length) return { eligible: false, blocker: 'mode' };
-    score += 30;
-    reasons.push(`Offers ${joinWords(sharedModes.map((mode) => MODE_LABELS[mode]))}, which you can attend`);
+    mode.points = SETUP_MAX.mode;
+    mode.detail = joinWords(sharedModes.map((item) => MODE_LABELS[item]));
+    reasons.push(`Offers ${mode.detail}, which you can attend`);
     const offline = learner.deviceAccess === 'none' || learner.internetAccess === 'none';
     if (offline) {
       reasons.push('You won’t need your own device or internet for these sessions');
     } else if (learner.internetAccess === 'slow' && sharedModes.length === 1 && sharedModes[0] === 'online') {
-      score -= 15;
+      // Online only, on slow internet at home: half.
+      mode.points = SETUP_MAX.mode / 2;
+      mode.detail += ' only, on slow internet';
     }
   }
+  items.push(mode);
 
   const learnerSlots = learner?.availability?.length ? learner.availability : null;
   const specialistSlots = specialist?.availability?.length ? specialist.availability : null;
+  const schedule = { key: 'schedule', label: 'Schedule', detail: 'Not set yet', points: 0, max: SETUP_MAX.schedule };
   if (learnerSlots && specialistSlots) {
     const overlap = AVAILABILITY_SLOTS.filter((slot) => learnerSlots.includes(slot) && specialistSlots.includes(slot));
     if (!overlap.length) return { eligible: false, blocker: 'schedule' };
-    score += 10 * Math.min(overlap.length, 6);
+    schedule.points = Math.round((SETUP_MAX.schedule * overlap.length) / learnerSlots.length);
+    schedule.detail = `${overlap.length} of the beneficiary's ${learnerSlots.length} free times`;
     reasons.push(`Free at the same times as you: ${describeSlots(overlap)}`);
   }
+  items.push(schedule);
 
   // Face-to-face distance from both Profile addresses. Names like "Poblacion"
   // repeat across towns, so a barangay only counts inside the same city, and a
   // city only inside the same province (or state) and country.
   const sameValue = (a, b) => Boolean(a && b && barangayKey(a) === barangayKey(b));
-  if ((!sharedModes || sharedModes.includes('face_to_face'))
-    && sameValue(learner?.country, specialist?.country)
-    && sameValue(learner?.area, specialist?.area)
-    && sameValue(learner?.city, specialist?.city)) {
-    if (sameValue(learner.barangay, specialist.barangay)) {
-      score += 20;
-      reasons.push(`Lives in your barangay, ${learner.barangay}, so face-to-face sessions are close by`);
-    } else {
-      score += 10;
-      reasons.push(`Lives in ${learner.city}, so face-to-face sessions are close by`);
+  if (!sharedModes || sharedModes.includes('face_to_face')) {
+    const distance = { key: 'distance', label: 'Distance', detail: 'Different city', points: 0, max: SETUP_MAX.distance };
+    if (sameValue(learner?.country, specialist?.country)
+      && sameValue(learner?.area, specialist?.area)
+      && sameValue(learner?.city, specialist?.city)) {
+      if (sameValue(learner.barangay, specialist.barangay)) {
+        distance.points = SETUP_MAX.distance;
+        distance.detail = 'Same barangay';
+        reasons.push(`Lives in your barangay, ${learner.barangay}, so face-to-face sessions are close by`);
+      } else {
+        distance.points = SETUP_MAX.distance / 2;
+        distance.detail = 'Same city';
+        reasons.push(`Lives in ${learner.city}, so face-to-face sessions are close by`);
+      }
     }
+    items.push(distance);
   }
 
-  return { eligible: true, score: Math.max(0, score), reasons };
+  const earned = items.reduce((sum, item) => sum + item.points, 0);
+  const possible = items.reduce((sum, item) => sum + item.max, 0);
+  const percent = Math.round((earned / possible) * 100);
+  return { eligible: true, score: percent, reasons, setup: { percent, items } };
 }
 
 function describeWaiting(topicTitle, evaluations) {

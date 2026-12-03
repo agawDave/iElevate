@@ -21,6 +21,7 @@ import { phaseInfo } from '../lib/topicFaces';
 import { moduleEditorPath, moduleStatusOf, testsSummary } from '../lib/moduleStatus';
 import { useConfirm } from '../context/ConfirmContext';
 import ReplyDot from '../components/ui/ReplyDot';
+import SetupMatch from '../components/SetupMatch';
 
 // The three stages (project-advisor recommendation):
 //   Incoming  - the beneficiary applied; waiting for the specialist to accept
@@ -87,40 +88,81 @@ const buttonStyles = {
 
 // The specialists who have an approved module for the topic and fit the
 // learner, each with their module; the learner applies to one.
+// The best fit in full; the other specialists as short rows behind "See N more",
+// so the card stays short however many specialists teach the topic.
 function SpecialistChoices({ options, topicHours, busy, onApply }) {
+  const [showAll, setShowAll] = useState(false);
+  const best = options.find((option) => option.best) || options[0];
+  const others = options.filter((option) => option !== best);
+  const avatar = (option, size) => (option.avatar
+    ? <img src={option.avatar} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
+    : <span className={`flex ${size} shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${avatarTint(option.name)}`} aria-hidden="true">{initials(option.name)}</span>);
+  const applyButton = (option) => (
+    <button type="button" disabled={Boolean(busy)} onClick={() => onApply(option)} className={`shrink-0 ${buttonStyles.primary}`}>
+      {busy === option.specialistId ? 'Applying…' : 'Apply'}
+    </button>
+  );
+  const details = (option) => (
+    <>
+      {option.module && (
+        <p className="text-xs text-slate-600">
+          by {option.name}
+          {/* The card's band already shows the training design's hours. */}
+          {option.module.hours && option.module.hours !== topicHours ? ` · ${option.module.hours} hours` : ''}
+          {option.module.testQuestions ? ' · pre-test & post-test' : ''}
+        </p>
+      )}
+      {option.module?.overview && <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-600">{option.module.overview}</p>}
+      {option.reasons.length > 0 && <p className="mt-0.5 text-xs leading-5 text-slate-500">{option.reasons.join(' · ')}</p>}
+      <SetupMatch setup={option.setup} />
+    </>
+  );
   return (
     <div>
       <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
         {options.length > 1 ? `Choose a specialist's module (${options.length})` : 'The module for this topic'}
       </p>
-      <ul className="space-y-2">
-        {options.map((option) => (
-          <li key={option.specialistId} className={`flex items-start gap-3 rounded-lg border p-3 ${option.best ? 'border-brand-200 bg-brand-50/50' : 'border-stone-200 bg-white'}`}>
-            {option.avatar
-              ? <img src={option.avatar} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-              : <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${avatarTint(option.name)}`} aria-hidden="true">{initials(option.name)}</span>}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-slate-900">
-                {option.module?.title || option.name}
-                {option.best && options.length > 1 && <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white">Best fit</span>}
-              </p>
-              {option.module && (
-                <p className="text-xs text-slate-600">
-                  by {option.name}
-                  {/* The card's band already shows the training design's hours. */}
-                  {option.module.hours && option.module.hours !== topicHours ? ` · ${option.module.hours} hours` : ''}
-                  {option.module.testQuestions ? ' · pre-test & post-test' : ''}
-                </p>
-              )}
-              {option.module?.overview && <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-600">{option.module.overview}</p>}
-              {option.reasons.length > 0 && <p className="mt-0.5 text-xs leading-5 text-slate-500">{option.reasons.join(' · ')}</p>}
-            </div>
-            <button type="button" disabled={Boolean(busy)} onClick={() => onApply(option)} className={`shrink-0 ${buttonStyles.primary}`}>
-              {busy === option.specialistId ? 'Applying…' : 'Apply'}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className={`flex items-start gap-3 rounded-lg border p-3 ${others.length ? 'border-brand-200 bg-brand-50/50' : 'border-stone-200 bg-white'}`}>
+        {avatar(best, 'h-9 w-9')}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-slate-900">
+            {best.module?.title || best.name}
+            {others.length > 0 && <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white">Best fit</span>}
+          </p>
+          {details(best)}
+        </div>
+        {applyButton(best)}
+      </div>
+      {others.length > 0 && (
+        <>
+          {showAll && (
+            <ul className="mt-2 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
+              {others.map((option) => (
+                <li key={option.specialistId} className="flex items-start gap-3 px-3 py-2.5">
+                  {avatar(option, 'h-8 w-8')}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-900">{option.name}</p>
+                    <details className="text-xs text-slate-600">
+                      <summary className="cursor-pointer">
+                        {option.setup?.items?.length ? `Setup match ${option.setup.percent}% · ` : ''}
+                        <span className="font-medium text-brand-600 hover:underline">Details</span>
+                      </summary>
+                      <div className="mt-1.5">
+                        {option.module?.title && <p className="text-sm font-semibold text-slate-800">{option.module.title}</p>}
+                        {details(option)}
+                      </div>
+                    </details>
+                  </div>
+                  {applyButton(option)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={() => setShowAll((open) => !open)} aria-expanded={showAll} className="mt-2 text-sm font-semibold text-brand-600 hover:underline">
+            {showAll ? 'Show fewer' : `See ${others.length} more ${others.length === 1 ? 'specialist' : 'specialists'}`}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -167,7 +209,7 @@ function LearnerCard({ module, conversation, stage, options, progress, applyingT
   } else if (stage === 'ongoing') {
     status = <p className="truncate text-sm text-slate-600">{conversation?.lastMessage || `Accepted. Say hello to ${specialistFirst}!`}</p>;
   } else {
-    status = <p className="text-sm text-emerald-800">{specialist} issued your certificate{conversation?.completedAt ? ` on ${formatDay(conversation.completedAt)}` : ''}.</p>;
+    status = <p className="text-sm text-emerald-800">{specialist || 'Your specialist'} issued your certificate{conversation?.completedAt ? ` on ${formatDay(conversation.completedAt)}` : ''}.</p>;
   }
   return (
     <article className="relative flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
@@ -567,11 +609,15 @@ export default function Modules() {
     return testCounts(item.moduleId).post > 0 && Boolean(preTest) && !postTest && !faceToFace?.postTestOpened;
   };
   const score = (attempt) => (attempt ? `${attempt.score}/${attempt.total}` : '—');
+  const testedOut = (attempt) => Boolean(attempt?.total && attempt.score === attempt.total);
   // Shown before issuing a certificate: the learner's test scores, or a
   // reminder that the post-test isn't done yet.
   const completionNotice = (item) => {
     const { preTest, postTest } = progressOf(item);
     const firstName = (item.otherUserName || 'The learner').split(' ')[0];
+    if (hasTest(item) && !postTest && testedOut(preTest)) {
+      return { warn: false, text: `${firstName} tested out: a perfect pre-test (${score(preTest)}). You can issue the certificate without the post-test.` };
+    }
     if (hasTest(item) && !postTest) {
       return { warn: true, text: `${firstName} ${preTest ? "hasn't taken the post-test yet" : "hasn't taken the pre-test or the post-test"}. You can still issue the certificate.` };
     }
@@ -749,6 +795,7 @@ export default function Modules() {
                 <p className="mt-0.5">
                   {[
                     (hasTest(item) || progressOf(item).preTest) && `Pre-test ${score(progressOf(item).preTest)} → Post-test ${score(progressOf(item).postTest)}`,
+                    tab === 'ongoing' && testedOut(progressOf(item).preTest) && 'tested out (perfect pre-test): you can mark them completed',
                     tab === 'ongoing' && !progressOf(item).postTest && progressOf(item).faceToFace?.postTestOpened && 'post-test open',
                     activitiesOf(item).total > 0 && `Activities ${activitiesOf(item).submitted}/${activitiesOf(item).total} sent`,
                   ].filter(Boolean).join(' · ')}

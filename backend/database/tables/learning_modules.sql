@@ -14,6 +14,7 @@ CREATE TABLE `learning_modules` (
   `topics` text DEFAULT NULL,
   `task` varchar(200) DEFAULT NULL,
   `task_criteria` text DEFAULT NULL COMMENT 'What each answer to the task means: JSON [never, with help, on my own]',
+  `assessment_criteria` text DEFAULT NULL COMMENT 'Pre-assessment criteria: JSON [{prompt, weight 1-5, criteria [never, with help, on my own] or null}]',
   `goal_tracks` varchar(500) DEFAULT NULL,
   `uses_computer` tinyint(1) NOT NULL DEFAULT 0,
   `recommend_as_foundation` tinyint(1) NOT NULL DEFAULT 0,

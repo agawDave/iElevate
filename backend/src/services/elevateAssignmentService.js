@@ -4,7 +4,7 @@ const {
   evaluateMatch,
 } = require('../lib/elevatePreferredSetup');
 const { evaluateTeachingFit, describeTeachingWaiting } = require('../lib/elevateTeachingFit');
-const { ACTIVE_TOPIC_LIMIT } = require('../lib/elevateSkillCheck');
+const { ACTIVE_TOPIC_LIMIT, prerequisitesDoneReason, waitingReason } = require('../lib/elevateSkillCheck');
 const { offeredSql, phaseAllowsSql, loadPrerequisiteSlugs } = require('../lib/programPhases');
 
 // The preferred setup plus the Profile address (country, province or state, city,
@@ -145,17 +145,21 @@ async function loadMatchingContext(connection, learnerId) {
         return {
           ...base,
           eligible: true,
-          score: match.score + fit.bonus,
+          score: match.score,
+          bonus: fit.bonus,
+          setup: match.setup,
           reasons: [...fit.reasons, ...match.reasons],
         };
       });
   }
 
-  // Specialists who fit, best first; on a tie the current one, then fewer learners.
+  // Specialists who fit, best setup match first; on a tie the one who teaches
+  // it at expert level, then the current one, then fewer learners.
   function rank(evaluations) {
     return evaluations
       .filter((evaluation) => evaluation.eligible)
       .sort((a, b) => b.score - a.score
+        || b.bonus - a.bonus
         || Number(b.current) - Number(a.current)
         || a.load - b.load
         || a.specialistId - b.specialistId);
@@ -188,11 +192,12 @@ async function recomputeElevateAssignments(beneficiaryId, connection = pool) {
     const previous = existing.get(moduleId);
     const appliedAt = previous?.applied_at || null;
     // An accepted topic keeps its specialist while they still teach it; a
-    // completed one keeps the specialist who certified the learner.
-    if (previous?.assignment_status === 'assigned' && previous.specialist_id
-      && (topic.learning_status === 'completed' || stillTeaches(moduleId, previous.specialist_id))) {
+    // completed one keeps the specialist who certified the learner (none if
+    // the admin permanently deleted that account).
+    if (previous?.assignment_status === 'assigned'
+      && (topic.learning_status === 'completed' || (previous.specialist_id && stillTeaches(moduleId, previous.specialist_id)))) {
       desired.set(moduleId, {
-        specialistId: Number(previous.specialist_id),
+        specialistId: previous.specialist_id ? Number(previous.specialist_id) : null,
         matchedSkillId: Number(previous.matched_skill_id),
         score: Number(previous.match_score),
         status: 'assigned',
@@ -368,35 +373,69 @@ async function recomputeAssignmentsForSpecialist() {
   }
 }
 
-// After a topic is completed, start next-up topics (in training-design order)
-// until the learner is back to the active-topic limit. A next-up topic waits
-// while any of its prerequisites is still being learned, and only topics
-// offered this year start.
-async function promoteNextUpTopics(beneficiaryId, connection = pool) {
+// Keeps a learner's next-up topics in line with the prerequisites, so nobody
+// retakes the pre-assessment. As its note says ("Starts once you can do X with
+// help"), a topic waits only on prerequisites the learner couldn't do with help
+// and hasn't finished yet.
+//   - after a certificate: next-up topics start (in training-design order)
+//     until the learner is back to the active-topic limit; only topics offered
+//     this year start
+//   - after the admin adds a prerequisite: a topic not applied to yet waits
+//     as next up (one applied to or being learned keeps going)
+async function syncNextUpTopics(beneficiaryId, connection = pool) {
   const [rows] = await connection.query(
-    `SELECT us.id, s.slug, us.learning_status, ${offeredSql('lm')} AS offered
+    `SELECT us.id, s.slug, lm.title, us.learning_status, us.status_reason, ea.assignment_status,
+            ${offeredSql('lm')} AS offered,
+            (SELECT a.level FROM elevate_skill_assessments a
+             WHERE a.user_id = us.user_id AND a.skill_id = us.skill_id
+             ORDER BY a.attempt DESC LIMIT 1) AS level
      FROM user_skills us
      JOIN skills s ON s.id = us.skill_id
      LEFT JOIN learning_modules lm ON lm.slug = s.slug
+     LEFT JOIN elevate_module_assignments ea ON ea.beneficiary_id = us.user_id AND ea.module_id = lm.id
      WHERE us.user_id = ? AND us.relation_type = 'wants_to_learn'
      ORDER BY lm.sort_order, lm.id`,
     [beneficiaryId]
   );
   const prerequisites = await loadPrerequisiteSlugs(connection);
-  const statusBySlug = new Map(rows.map((row) => [row.slug, row.learning_status || 'active']));
+  const bySlug = new Map(rows.map((row) => [row.slug, row]));
+  // A need also holds back while it waits on its own needs (the training
+  // design refuses circles, so this ends).
+  const holdsBack = (slug) => {
+    const need = bySlug.get(slug);
+    return Boolean(need) && need.learning_status !== 'completed'
+      && (!(Number(need.level) >= 1.0) || (prerequisites.get(slug) || []).some(holdsBack));
+  };
+  // Topics that wait on a prerequisite: an open one not applied to yet becomes
+  // next up, and a next-up one names what it waits on now (the admin may have
+  // changed its Needs first).
+  for (const row of rows) {
+    const status = row.learning_status || 'active';
+    if (status === 'completed' || (status === 'active' && ['pending', 'assigned'].includes(row.assignment_status))) continue;
+    const waitsFor = (prerequisites.get(row.slug) || []).filter(holdsBack);
+    if (!waitsFor.length) continue;
+    const reason = waitingReason(row.status_reason, waitsFor.map((slug) => bySlug.get(slug).title));
+    if (status === 'next_up' && reason === row.status_reason) continue;
+    await connection.query("UPDATE user_skills SET learning_status = 'next_up', status_reason = ? WHERE id = ?", [reason, row.id]);
+    row.learning_status = 'next_up';
+  }
   let active = rows.filter((row) => (row.learning_status || 'active') === 'active').length;
   const promoted = [];
   for (const row of rows) {
-    if (active >= ACTIVE_TOPIC_LIMIT) break;
     if (row.learning_status !== 'next_up' || !Number(row.offered)) continue;
-    const blocked = (prerequisites.get(row.slug) || [])
-      .some((slug) => ['active', 'next_up'].includes(statusBySlug.get(slug)));
-    if (blocked) continue;
+    if ((prerequisites.get(row.slug) || []).some(holdsBack)) continue;
+    if (active >= ACTIVE_TOPIC_LIMIT) {
+      // Its prerequisites are done; don't keep saying it waits for them.
+      const reason = prerequisitesDoneReason(row.status_reason);
+      if (reason !== (row.status_reason || '')) {
+        await connection.query('UPDATE user_skills SET status_reason = ? WHERE id = ?', [reason, row.id]);
+      }
+      continue;
+    }
     await connection.query(
       "UPDATE user_skills SET learning_status = 'active', status_reason = NULL WHERE id = ?",
       [row.id]
     );
-    statusBySlug.set(row.slug, 'active');
     active += 1;
     promoted.push(row.slug);
   }
@@ -415,6 +454,7 @@ async function specialistOptions(beneficiaryId, connection = pool) {
     options.set(Number(topic.module_id), rank(evaluate(topic)).map((evaluation, index) => ({
       specialistId: evaluation.specialistId,
       score: evaluation.score,
+      setup: evaluation.setup,
       reasons: evaluation.reasons,
       best: index === 0,
       title: topic.title,
@@ -423,4 +463,4 @@ async function specialistOptions(beneficiaryId, connection = pool) {
   return options;
 }
 
-module.exports = { recomputeElevateAssignments, recomputeAssignmentsForSpecialist, promoteNextUpTopics, specialistOptions, lockLearner };
+module.exports = { recomputeElevateAssignments, recomputeAssignmentsForSpecialist, syncNextUpTopics, specialistOptions, lockLearner, loadPreferredSetups };

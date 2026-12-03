@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import BackLink from '../../components/ui/BackLink';
 import AppLayout from '../../components/layout/AppLayout';
 import axiosClient from '../../api/axiosClient';
 import PortfolioView from '../../components/portfolio/PortfolioView';
@@ -23,7 +24,7 @@ export default function AdminPortfolio() {
   return (
     <AppLayout>
       <div>
-        <Link to="/admin/beneficiaries" className="mb-2 inline-block text-sm text-slate-500 hover:text-brand-600 print:hidden">← Back to Beneficiaries</Link>
+        <BackLink to="/admin/beneficiaries" className="mb-2 inline-block print:hidden">Back to Beneficiaries</BackLink>
         <AdminHeader
           title={data ? `Portfolio: ${data.person.name}` : 'Portfolio'}
           actions={<button type="button" onClick={() => window.print()} disabled={!data} className={headerPrimaryClass}>Print / Save as PDF</button>}

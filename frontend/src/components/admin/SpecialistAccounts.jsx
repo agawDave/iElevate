@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { SEX_LABELS, SPECIALIST_ROLE_LABELS, SPECIALIST_ROLE_OPTIONS } from '../../lib/profileLabels';
-import { DetailPanel, formatDate } from './Directory';
+import { DetailPanel, formatDate, panelButtonClass } from './Directory';
 import { useConfirm } from '../../context/ConfirmContext';
 
 // How specialists join: the admin (project leader) invites them with a
@@ -14,7 +14,7 @@ const secondary = 'rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm
 
 export const inviteLink = (token) => `${window.location.origin}/signup?invite=${encodeURIComponent(token)}`;
 
-function CopyBox({ label, value }) {
+export function CopyBox({ label, value }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -36,21 +36,16 @@ function CopyBox({ label, value }) {
   );
 }
 
-// mode: 'add' (create the account), 'invite' (make a sign-up link) or 'edit'.
-export function SpecialistFormPanel({ mode, specialist, onClose, onSaved }) {
-  const [form, setForm] = useState(() => ({
-    fullName: specialist?.full_name || '',
-    email: specialist?.email || '',
-    mobileNumber: specialist?.mobile_number || '',
-    sex: specialist?.sex || '',
-    role: specialist?.specialist_role || 'trainer',
-  }));
+// mode: 'add' (create the account) or 'invite' (make a sign-up link). After that,
+// only the specialist edits their own profile.
+export function SpecialistFormPanel({ mode, onClose, onSaved }) {
+  const [form, setForm] = useState({ fullName: '', email: '', mobileNumber: '', sex: '', role: 'trainer' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null); // after add: { email, temporaryPassword }; after invite: { link, days }
   const update = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }));
   const invite = mode === 'invite';
-  const title = { add: 'Add a specialist', invite: 'Invite a specialist', edit: `Edit ${specialist?.full_name || 'specialist'}` }[mode];
+  const title = invite ? 'Invite a specialist' : 'Add a specialist';
 
   async function save(event) {
     event.preventDefault();
@@ -59,11 +54,6 @@ export function SpecialistFormPanel({ mode, specialist, onClose, onSaved }) {
     setError('');
     const body = { ...form, sex: form.sex || null };
     try {
-      if (mode === 'edit') {
-        const response = await axiosClient.patch(`/admin/specialists/${specialist.id}`, body);
-        onSaved(response.data.message);
-        return;
-      }
       if (invite) {
         const response = await axiosClient.post('/admin/specialist-invites', body);
         setResult({ link: inviteLink(response.data.data.token), days: response.data.data.days, message: response.data.message });
@@ -139,7 +129,7 @@ export function SpecialistFormPanel({ mode, specialist, onClose, onSaved }) {
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex gap-2 border-t border-stone-100 pt-4">
           <button type="submit" disabled={saving} className={primary}>
-            {saving ? 'Saving…' : { add: 'Add specialist', invite: 'Make invite link', edit: 'Save changes' }[mode]}
+            {saving ? 'Saving…' : invite ? 'Make invite link' : 'Add specialist'}
           </button>
           <button type="button" onClick={onClose} className={secondary}>Cancel</button>
         </div>
@@ -200,10 +190,9 @@ export function InvitesPanel({ onClose, onInvite }) {
   );
 }
 
-// Switch someone between beneficiary and specialist. Making a specialist asks
-// for their role; the server refuses while someone is mid-topic.
-export function SwitchTypeButton({ person, to, onSwitched }) {
-  const confirm = useConfirm();
+// Make a beneficiary a specialist, with their role; the server refuses while
+// they are mid-topic. (Specialists aren't switched back to beneficiaries here.)
+export function SwitchTypeButton({ person, onSwitched }) {
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState('trainer');
   const [error, setError] = useState('');
@@ -221,25 +210,8 @@ export function SwitchTypeButton({ person, to, onSwitched }) {
     }
   }
 
-  async function makeBeneficiary() {
-    if (!await confirm({
-      title: `Make ${person.name} a beneficiary?`,
-      message: 'They lose the specialist dashboard and leave any phase they were assigned to. Their past modules and learners’ records are kept.',
-      confirmLabel: 'Make beneficiary',
-    })) return;
-    send({ userType: 'beneficiary' });
-  }
-
-  if (to === 'beneficiary') {
-    return (
-      <>
-        <button type="button" onClick={makeBeneficiary} disabled={saving} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-stone-50 disabled:opacity-50">Make beneficiary</button>
-        {error && <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      </>
-    );
-  }
   if (!open) {
-    return <button type="button" onClick={() => setOpen(true)} className="rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-stone-50">Make specialist</button>;
+    return <button type="button" onClick={() => setOpen(true)} className={panelButtonClass}>Make specialist</button>;
   }
   return (
     <div className="basis-full space-y-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3">

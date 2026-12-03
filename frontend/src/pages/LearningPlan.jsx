@@ -10,6 +10,7 @@ import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { DAYS, LEARNING_MODES, TIME_BLOCKS, slotKey } from '../lib/preferredSetup';
 import { SkeletonLines } from '../components/ui/Skeleton';
+import { CapabilityBreakdown, capabilityOf } from '../components/skillCheck/Capability';
 
 // "My Learning Plan" (beneficiaries) / "My Teaching Plan" (specialists):
 // everything the system uses to match learners with specialists. Personal and
@@ -23,7 +24,6 @@ const BAND_STYLES = {
   strong: 'bg-emerald-100 text-emerald-900',
 };
 const OUTCOME_TAGS = { active: 'Learning now', next_up: 'Next up' };
-const ANSWER_LABELS = ['You answered: Never', 'You answered: With help', 'You answered: On my own'];
 const DEVICE_SHORT = { computer: 'Own computer or laptop', smartphone: 'Smartphone only', none: 'No device' };
 const INTERNET_SHORT = { stable: 'Stable internet', slow: 'Slow or unreliable', none: 'No internet at home' };
 
@@ -42,28 +42,19 @@ function Section({ title, description, action, children }) {
   );
 }
 
-// The skill level (0 to 3) as three bars.
-function LevelBar({ level }) {
-  const filled = Math.max(0, Math.min(3, Math.round(Number(level) || 0)));
-  return (
-    <span className="flex gap-0.5" aria-label={`Level ${filled} of 3`}>
-      {[0, 1, 2].map((index) => <span key={index} className={`h-2 w-4 rounded-sm ${index < filled ? 'bg-brand-500' : 'bg-stone-200'}`} />)}
-    </span>
-  );
-}
-
 // A topic they weren't asked about (moved up a level, or never used a
 // computer) has no answer: it shows why it's there instead.
 function SkillRow({ result, tag }) {
   const asked = result.selfScore !== null && result.selfScore !== undefined;
   return (
-    <li className="flex items-center justify-between gap-3 py-2">
+    <li className="flex items-start justify-between gap-3 py-2">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-slate-800">{result.title}</p>
-        <p className="text-xs text-slate-500">{[tag, asked ? ANSWER_LABELS[Math.round(Number(result.level))] : 'Not asked: starts from the basics'].filter(Boolean).join(' · ')}</p>
+        <p className="text-xs text-slate-500">{[tag, !asked && 'Not asked: starts from the basics'].filter(Boolean).join(' · ')}</p>
+        <CapabilityBreakdown result={result} />
       </div>
       <span className="flex shrink-0 items-center gap-2">
-        <LevelBar level={result.level} />
+        {asked && <span className="text-xs font-semibold text-slate-700">Capability {capabilityOf(result)}%</span>}
         <span className={`w-[5.5rem] rounded-full px-2 py-0.5 text-center text-xs font-medium ${BAND_STYLES[result.band] || 'bg-stone-100 text-slate-600'}`}>{BAND_LABELS[result.band] || result.band}</span>
       </span>
     </li>

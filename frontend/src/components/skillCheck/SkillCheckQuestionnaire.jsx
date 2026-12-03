@@ -15,6 +15,7 @@ const EMPTY_PROFILE = {
   usedComputer: null,
 };
 const GOAL_OTHER_MAX = 150;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function OptionCard({ name, checked, onChange, children, type = 'radio' }) {
   return (
@@ -35,24 +36,28 @@ function OptionCard({ name, checked, onChange, children, type = 'radio' }) {
 // questions about that module).
 const rowKey = (row) => `${row.slug}-${row.index}`;
 
-// criteria: what each answer means ([never, with help, on my own]), shown under
-// the answer so everyone rates themselves the same way; null when not written.
-function TaskRow({ id, prompt, criteria, value, scale, onChange, missing }) {
-  const described = Boolean(criteria?.some(Boolean));
+// One numbered criterion with joined Never | With help | On my own buttons.
+// criteria: what each answer means ([never, with help, on my own]); the chosen
+// one shows under the question so everyone rates themselves the same way.
+function TaskRow({ id, number, prompt, criteria, value, scale, onChange, missing }) {
+  const meaning = value !== undefined ? criteria?.[value] : '';
   return (
     <fieldset
       id={`question-${id}`}
-      className={`grid gap-2 px-3 py-3 ${described ? '' : 'sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4'} ${missing ? 'bg-red-50' : ''}`}
+      className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-stone-100 py-3 ${missing ? '-mx-2 rounded-lg bg-red-50 px-2' : ''}`}
     >
       <legend className="sr-only">{prompt}</legend>
-      <p className="text-sm text-slate-800" aria-hidden="true">{prompt}</p>
-      <div className={`grid grid-cols-3 gap-1.5 ${described ? '' : 'sm:w-80'}`} role="radiogroup" aria-label={prompt}>
-        {scale.map((option) => {
+      <div className="min-w-0 flex-[1_1_16rem]" aria-hidden="true">
+        <p className="text-sm font-semibold text-slate-800">{number}. {prompt}</p>
+        {meaning && <p className="mt-0.5 text-xs text-slate-500">{meaning}</p>}
+      </div>
+      <div className="inline-flex overflow-hidden rounded-lg border border-stone-300" role="radiogroup" aria-label={prompt}>
+        {scale.map((option, index) => {
           const checked = value === option.value;
           return (
             <label
               key={option.value}
-              className={`flex cursor-pointer items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-medium transition ${checked ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-200 text-slate-700 hover:bg-stone-50'}`}
+              className={`flex min-h-10 cursor-pointer items-center px-3 text-xs font-bold transition focus-within:ring-2 focus-within:ring-inset focus-within:ring-brand-500 ${index ? 'border-l border-stone-300' : ''} ${checked ? 'bg-brand-600 text-white' : 'bg-white text-slate-700 hover:bg-stone-50'}`}
             >
               <input
                 type="radio"
@@ -61,14 +66,7 @@ function TaskRow({ id, prompt, criteria, value, scale, onChange, missing }) {
                 onChange={() => onChange(option.value)}
                 className="sr-only"
               />
-              {described
-                ? (
-                  <span className="flex flex-col gap-0.5">
-                    <span>{option.label}</span>
-                    {criteria[option.value] && <span className={`text-[11px] font-normal leading-snug ${checked ? 'text-white/90' : 'text-slate-500'}`}>{criteria[option.value]}</span>}
-                  </span>
-                )
-                : option.label}
+              {option.label}
             </label>
           );
         })}
@@ -88,6 +86,8 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
   }));
   const [ratings, setRatings] = useState({}); // row key -> rating
   const [missingRow, setMissingRow] = useState('');
+  // The module cards that are open; null: only the first one.
+  const [openSlugs, setOpenSlugs] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -116,7 +116,19 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
 
   function updateProfile(changes) {
     setProfile((current) => ({ ...current, ...changes }));
+    // Another objective asks other modules: start again from the first one open.
+    if (changes.goalTrack !== undefined) setOpenSlugs(null);
     setError('');
+  }
+
+  const firstSlug = rows[0]?.slug;
+  const isOpen = (slug) => (openSlugs ? openSlugs.has(slug) : slug === firstSlug);
+  function toggle(slug) {
+    setOpenSlugs((current) => {
+      const next = new Set(current || [firstSlug]);
+      if (next.has(slug)) next.delete(slug); else next.add(slug);
+      return next;
+    });
   }
 
   function rate(key, value) {
@@ -133,7 +145,9 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
     const unanswered = rows.find((row) => ratings[rowKey(row)] === undefined);
     if (unanswered) {
       setMissingRow(rowKey(unanswered));
-      document.getElementById(`question-${rowKey(unanswered)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // Open its module first; scroll once it has rendered.
+      setOpenSlugs((current) => new Set([...(current || [firstSlug]), unanswered.slug]));
+      setTimeout(() => document.getElementById(`question-${rowKey(unanswered)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       return setError('Answer every row in the list.');
     }
     // Each module's ratings, in the order of its questions.
@@ -166,6 +180,13 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
   if (!questionnaire) return <p role="alert" className="text-sm text-red-600">{error}</p>;
 
   const answeredCount = rows.filter((row) => ratings[rowKey(row)] !== undefined).length;
+  // One card per module, in the training design's order.
+  const titles = new Map(questionnaire.topics.map((topic) => [topic.slug, topic.title]));
+  const modules = [];
+  rows.forEach((row) => {
+    if (modules.at(-1)?.slug !== row.slug) modules.push({ slug: row.slug, title: titles.get(row.slug) || row.slug, rows: [] });
+    modules.at(-1).rows.push(row);
+  });
   const goalOffered = questionnaire.tracks.some((track) => track.value === profile.goalTrack);
   const undecided = questionnaire.tracks.find((track) => track.undecided);
 
@@ -218,26 +239,57 @@ export default function SkillCheckQuestionnaire({ initialProfile, onComplete }) 
 
       <section>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-800">How well can you do these?</h3>
+          <h3 className="text-sm font-semibold text-slate-800">Pre-assessment: {plural(modules.length, 'module')}</h3>
           {goalOffered && <span className="text-xs text-slate-500">{answeredCount} of {rows.length} answered</span>}
         </div>
         {!goalOffered && (
           <p className="rounded-xl border border-dashed border-stone-300 px-3 py-4 text-sm text-slate-500">Choose your main objective above, and the skills it needs show here.</p>
         )}
-        {rows.length > 0 && <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
-          {rows.map((row) => (
-            <TaskRow
-              key={rowKey(row)}
-              id={rowKey(row)}
-              prompt={row.prompt}
-              criteria={row.criteria}
-              value={ratings[rowKey(row)]}
-              scale={questionnaire.ratingScale}
-              missing={missingRow === rowKey(row)}
-              onChange={(value) => rate(rowKey(row), value)}
-            />
-          ))}
-        </div>}
+        <div className="space-y-4">
+          {modules.map((module, moduleIndex) => {
+            const open = isOpen(module.slug);
+            const answered = module.rows.filter((row) => ratings[rowKey(row)] !== undefined).length;
+            const done = answered === module.rows.length;
+            return (
+              <section key={module.slug} className="rounded-2xl border border-stone-200 bg-white">
+                <h4>
+                  <button
+                    type="button"
+                    onClick={() => toggle(module.slug)}
+                    aria-expanded={open}
+                    aria-controls={`module-${module.slug}`}
+                    className="flex w-full items-center gap-3 rounded-2xl px-5 py-4 text-left hover:bg-stone-50"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Module {moduleIndex + 1} of {modules.length}</span>
+                      <span className="block text-lg font-extrabold text-brand-800">{module.title}</span>
+                    </span>
+                    <span className={`shrink-0 text-xs font-semibold ${done ? 'text-emerald-700' : 'text-slate-500'}`}>
+                      {done ? '✓ Done' : `${answered} of ${module.rows.length}`}
+                    </span>
+                    <span className="shrink-0 text-sm text-slate-400" aria-hidden="true">{open ? '▾' : '▸'}</span>
+                  </button>
+                </h4>
+                <div id={`module-${module.slug}`} hidden={!open} className="px-5 pb-2">
+                  <p className="mb-2 text-sm text-slate-600">How well can you do each of these?</p>
+                  {module.rows.map((row, index) => (
+                    <TaskRow
+                      key={rowKey(row)}
+                      id={rowKey(row)}
+                      number={index + 1}
+                      prompt={row.prompt}
+                      criteria={row.criteria}
+                      value={ratings[rowKey(row)]}
+                      scale={questionnaire.ratingScale}
+                      missing={missingRow === rowKey(row)}
+                      onChange={(value) => rate(rowKey(row), value)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </section>
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

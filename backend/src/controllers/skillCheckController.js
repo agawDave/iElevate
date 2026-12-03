@@ -6,9 +6,9 @@ const {
   validateSubmission,
   scoreSubmission,
 } = require('../lib/elevateSkillCheck');
-// The offered modules (tasks, prerequisites), the admin's main objectives
-// ("goals" in the code) and each objective's questions.
-const { loadProgramTopics, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
+// The offered modules (criteria, prerequisites) and the admin's main objectives
+// ("goals" in the code).
+const { loadProgramTopics, loadGoals } = require('../lib/programPhases');
 
 async function requireBeneficiary(req, res) {
   const [users] = await pool.query("SELECT user_type FROM users WHERE id = ? AND status = 'active'", [req.user.id]);
@@ -31,8 +31,50 @@ async function topicsToAsk(userId) {
 }
 
 async function getQuestionnaire(req, res) {
-  const [topics, goals, questions] = await Promise.all([topicsToAsk(req.user.id), loadGoals(), loadObjectiveQuestions()]);
-  res.json({ success: true, data: publicQuestionnaire(topics, goals, questions) });
+  const [topics, goals] = await Promise.all([topicsToAsk(req.user.id), loadGoals()]);
+  res.json({ success: true, data: publicQuestionnaire(topics, goals) });
+}
+
+// The breakdown saved with the answers; null for answers saved before it was kept.
+function breakdownOf(answers) {
+  try {
+    return JSON.parse(answers)?.breakdown || null;
+  } catch {
+    return null;
+  }
+}
+
+// A beneficiary's latest attempt: one result per topic. Admins see it too.
+async function loadLatestResults(userId) {
+  const [rows] = await pool.query(
+    `SELECT a.*, s.slug, lm.title, lm.phase
+     FROM elevate_skill_assessments a
+     JOIN skills s ON s.id = a.skill_id
+     LEFT JOIN learning_modules lm ON lm.slug = s.slug
+     WHERE a.user_id = ?
+       AND a.attempt = (SELECT MAX(attempt) FROM elevate_skill_assessments WHERE user_id = ?)
+     ORDER BY lm.sort_order, a.id`,
+    [userId, userId]
+  );
+  return {
+    attempt: rows[0]?.attempt || 0,
+    takenAt: rows[0]?.taken_at || null,
+    results: rows.map((row) => ({
+      skillId: row.skill_id,
+      slug: row.slug,
+      title: row.title,
+      phase: row.phase,
+      selfScore: row.self_score === null ? null : Number(row.self_score),
+      checkCorrect: row.check_correct,
+      checkTotal: row.check_total,
+      level: Number(row.level),
+      band: row.band,
+      flagged: Boolean(row.flagged),
+      outcome: row.outcome,
+      reason: row.outcome_reason,
+      breakdown: breakdownOf(row.answers),
+    })),
+  };
 }
 
 // The learner's latest attempt: Part A answers plus one result per topic.
@@ -42,21 +84,12 @@ async function getMySkillCheck(req, res) {
     'SELECT p.*, COALESCE(p.goal_other, g.label) AS goal_label FROM elevate_learner_profiles p LEFT JOIN program_goals g ON g.value = p.goal_track WHERE p.user_id = ?',
     [req.user.id]
   );
-  const [rows] = await pool.query(
-    `SELECT a.*, s.slug, lm.title, lm.phase
-     FROM elevate_skill_assessments a
-     JOIN skills s ON s.id = a.skill_id
-     LEFT JOIN learning_modules lm ON lm.slug = s.slug
-     WHERE a.user_id = ?
-       AND a.attempt = (SELECT MAX(attempt) FROM elevate_skill_assessments WHERE user_id = ?)
-     ORDER BY lm.sort_order, a.id`,
-    [req.user.id, req.user.id]
-  );
+  const latest = await loadLatestResults(req.user.id);
   const profile = profiles[0];
   res.json({
     success: true,
     data: {
-      completed: Boolean(profile && rows.length),
+      completed: Boolean(profile && latest.results.length),
       profile: profile ? {
         goalTrack: profile.goal_track,
         goalOther: profile.goal_other,
@@ -67,32 +100,17 @@ async function getMySkillCheck(req, res) {
         workStatus: profile.work_status,
         completedAt: profile.completed_at,
       } : null,
-      attempt: rows[0]?.attempt || 0,
-      takenAt: rows[0]?.taken_at || null,
-      results: rows.map((row) => ({
-        skillId: row.skill_id,
-        slug: row.slug,
-        title: row.title,
-        phase: row.phase,
-        selfScore: row.self_score === null ? null : Number(row.self_score),
-        checkCorrect: row.check_correct,
-        checkTotal: row.check_total,
-        level: Number(row.level),
-        band: row.band,
-        flagged: Boolean(row.flagged),
-        outcome: row.outcome,
-        reason: row.outcome_reason,
-      })),
+      ...latest,
     },
   });
 }
 
 async function submitSkillCheck(req, res) {
   if (!(await requireBeneficiary(req, res))) return;
-  const [topics, goals, questions] = await Promise.all([topicsToAsk(req.user.id), loadGoals(), loadObjectiveQuestions()]);
-  const { value, error } = validateSubmission(req.body, topics, goals, questions);
+  const [topics, goals] = await Promise.all([topicsToAsk(req.user.id), loadGoals()]);
+  const { value, error } = validateSubmission(req.body, topics, goals);
   if (error) return res.status(400).json({ success: false, message: error });
-  const results = scoreSubmission(value, topics, goals, questions);
+  const results = scoreSubmission(value, topics, goals);
   const { profile } = value;
 
   const connection = await pool.getConnection();
@@ -120,7 +138,7 @@ async function submitSkillCheck(req, res) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [req.user.id, result.skillId, attempt, attempt === 1 ? 'pre' : 'post', result.selfScore,
           result.checkCorrect, result.checkTotal, result.level, result.band, result.flagged ? 1 : 0,
-          result.outcome, result.reason, result.answers ? JSON.stringify(result.answers) : null]
+          result.outcome, result.reason, result.answers ? JSON.stringify({ ...result.answers, breakdown: result.breakdown }) : null]
       );
     }
 
@@ -157,4 +175,4 @@ async function submitSkillCheck(req, res) {
   }
 }
 
-module.exports = { getQuestionnaire, getMySkillCheck, submitSkillCheck };
+module.exports = { getQuestionnaire, getMySkillCheck, submitSkillCheck, loadLatestResults };

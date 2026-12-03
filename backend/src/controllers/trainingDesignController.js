@@ -1,15 +1,15 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, parseGoals, parseCriteria, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
-const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
+const { phaseLabel, phaseNumber, parseGoals, parseAssessmentCriteria, loadPhases, loadPhaseSpecialists, loadGoals } = require('../lib/programPhases');
+const { recomputeAssignmentsForSpecialist, recomputeElevateAssignments, syncNextUpTopics, lockLearner } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
 // each phase has a name and the year it was created, and holds the modules made
 // for it. Every visible module of every phase is offered to beneficiaries (the
-// pre-assessment asks its task) and can be picked by specialists, who then make
-// their own module for it.
+// pre-assessment asks its criteria under the main objectives ticked on it) and
+// can be picked by specialists, who then make their own module for it.
 
-const MAX = { listItems: 20, listItem: 200, title: 190, description: 500, task: 200, note: 255, name: 120, goal: 150, goals: 12, objective: 1000, specific: 300, specifics: 15 };
+const MAX = { listItems: 20, listItem: 200, title: 190, description: 500, criterion: 200, criteria: 10, note: 255, name: 120, goal: 150, goals: 12 };
 const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 
 // Everything that ties a module (lm) to people besides learners: a specialist made a
@@ -64,14 +64,37 @@ function readList(value, label) {
 }
 
 // What each answer means, [never, with help, on my own]: short and optional.
-// Returns { value } (JSON, or null when all are blank) or { error }.
-const MAX_CRITERION = 150;
+// Returns { value } (the three, or null when all are blank) or { error }.
+const MAX_MEANING = 150;
 function readCriteria(value, where) {
   if (value === null || value === undefined) return { value: null };
   if (!Array.isArray(value) || value.length !== 3) return { error: `${where}: send the three answer descriptions.` };
   const items = value.map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : ''));
-  if (items.some((item) => item.length > MAX_CRITERION)) return { error: `${where}: keep each answer description under ${MAX_CRITERION} characters.` };
-  return { value: items.some(Boolean) ? JSON.stringify(items) : null };
+  if (items.some((item) => item.length > MAX_MEANING)) return { error: `${where}: keep each answer description under ${MAX_MEANING} characters.` };
+  return { value: items.some(Boolean) ? items : null };
+}
+
+// A module's pre-assessment criteria: what someone who knows the module can do,
+// each rated Never / With help / On my own, weighted 1 (normal) to 5 (most
+// important), with optional answer descriptions. Returns { value } (JSON) or { error }.
+function readAssessmentCriteria(value) {
+  const input = Array.isArray(value) ? value : [];
+  if (!input.length || input.length > MAX.criteria) return { error: `Give the module 1 to ${MAX.criteria} pre-assessment criteria.` };
+  const criteria = [];
+  for (const [index, item] of input.entries()) {
+    const where = `Criterion ${index + 1}`;
+    const prompt = typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '';
+    if (prompt.length < 5 || prompt.length > MAX.criterion) return { error: `${where}: write one plain sentence (5 to ${MAX.criterion} characters).` };
+    const weight = item?.weight === undefined || item?.weight === null ? 1 : Number(item.weight);
+    if (!Number.isInteger(weight) || weight < 1 || weight > 5) return { error: `${where}: the weight must be 1 to 5.` };
+    const meanings = readCriteria(item?.criteria, where);
+    if (meanings.error) return meanings;
+    criteria.push({ prompt, weight, criteria: meanings.value });
+  }
+  if (new Set(criteria.map((item) => item.prompt.toLowerCase())).size !== criteria.length) {
+    return { error: 'Two of the criteria are the same. Make each one different.' };
+  }
+  return { value: JSON.stringify(criteria) };
 }
 
 function slugify(text) {
@@ -104,23 +127,16 @@ function readPhase(body) {
   if (start.error || end.error) return { error: start.error || end.error };
   if (Boolean(start.value) !== Boolean(end.value)) return { error: 'Choose both months of the inclusive period (from and to), or neither.' };
   if (start.value && end.value < start.value) return { error: 'The inclusive period has to end on or after the month it starts.' };
-  const mainObjective = typeof input.mainObjective === 'string' ? input.mainObjective.trim() : '';
-  if (mainObjective.length > MAX.objective) return { error: `Keep the main objective under ${MAX.objective} characters.` };
-  const specifics = (Array.isArray(input.specificObjectives) ? input.specificObjectives : [])
-    .map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : '')).filter(Boolean);
-  if (specifics.length > MAX.specifics) return { error: `A phase can have up to ${MAX.specifics} specific objectives.` };
-  if (specifics.some((item) => item.length > MAX.specific)) return { error: `Keep each specific objective under ${MAX.specific} characters.` };
   const specialistIds = Array.isArray(input.specialistIds) ? [...new Set(input.specialistIds.map(Number))] : null;
   if (specialistIds?.some((id) => !Number.isInteger(id) || id < 1)) return { error: 'Choose the specialists from the list.' };
   return {
     value: {
       specialistIds, name, status, hours, periodStart: start.value, periodEnd: end.value, year: start.year ?? null,
-      mainObjective: mainObjective || null, specificObjectives: specifics.length ? JSON.stringify(specifics) : null,
     },
   };
 }
-const PHASE_COLUMNS = 'name = ?, status = ?, hours = ?, period_start = ?, period_end = ?, main_objective = ?, specific_objectives = ?';
-const phaseValues = (p) => [p.name, p.status, p.hours, p.periodStart, p.periodEnd, p.mainObjective, p.specificObjectives];
+const PHASE_COLUMNS = 'name = ?, status = ?, hours = ?, period_start = ?, period_end = ?';
+const phaseValues = (p) => [p.name, p.status, p.hours, p.periodStart, p.periodEnd];
 
 // The specialists assigned to the phase (null leaves them as they are). Only
 // they teach it; none means every specialist may.
@@ -146,17 +162,17 @@ async function setPhaseSpecialists(connection, number, specialistIds, adminId) {
 // ------------------------------------------------------------------ reading
 
 async function getTrainingDesign(req, res) {
-  const [phases, goals, questions, assigned] = await Promise.all([loadPhases(), loadGoals(), loadObjectiveQuestions(), loadPhaseSpecialists()]);
+  const [phases, goals, assigned] = await Promise.all([loadPhases(), loadGoals(), loadPhaseSpecialists()]);
   // Every active specialist, for assigning them to phases.
   const [specialistRows] = await pool.query(
     `SELECT id, full_name, email FROM users
      WHERE user_type = 'specialist' AND status = 'active' AND role NOT IN ('admin', 'moderator')
      ORDER BY full_name`
   );
-  // The main objectives each module is asked under (from their questions).
-  const objectivesOf = (moduleId) => goals.filter((goal) => (questions.get(goal.value) || []).some((question) => question.moduleId === moduleId)).map((goal) => goal.value);
+  // The main objectives a module is asked under (ones that still exist).
+  const objectivesOf = (row) => parseGoals(row.goal_tracks).filter((value) => goals.some((goal) => goal.value === value && goal.startPhase === null));
   const [moduleRows] = await pool.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.competencies, lm.topics, lm.task, lm.task_criteria, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.competencies, lm.topics, lm.assessment_criteria, lm.goal_tracks, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, lm.is_hidden, ${LEARNERS_SQL} AS learners, ${OTHER_USE_SQL} AS other_use
      FROM learning_modules lm
      WHERE ${DESIGN_MODULE}
@@ -172,9 +188,8 @@ async function getTrainingDesign(req, res) {
     description: row.description || '',
     competencies: parseGoals(row.competencies),
     topics: parseGoals(row.topics),
-    task: row.task || '',
-    taskCriteria: parseCriteria(row.task_criteria),
-    goals: objectivesOf(Number(row.id)),
+    criteria: parseAssessmentCriteria(row.assessment_criteria),
+    goals: objectivesOf(row),
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id)).map((need) => Number(need.prerequisite_id)),
     usesComputer: Boolean(row.uses_computer),
     foundation: Boolean(row.recommend_as_foundation),
@@ -186,8 +201,7 @@ async function getTrainingDesign(req, res) {
   res.json({
     success: true,
     data: {
-      // Each main objective with its pre-assessment questions ({ id, moduleId, prompt }).
-      goals: goals.map((goal) => ({ ...goal, questions: questions.get(goal.value) || [] })),
+      goals,
       phases: phases.map((phase) => ({
         ...phase,
         specialistIds: assigned.get(phase.number) || [],
@@ -307,14 +321,14 @@ async function readModule(connection, body, moduleId = null) {
   if (!Number.isInteger(hours) || hours < 1 || hours > 200) return { error: 'Hours must be a whole number from 1 to 200.' };
   const description = typeof input.description === 'string' ? input.description.trim() : '';
   if (description.length > MAX.description) return { error: `Keep the description under ${MAX.description} characters.` };
-  // The module's own task: asked under "Not sure yet", and the first wording
-  // offered when the admin adds a question for this module under an objective.
-  const task = typeof input.task === 'string' ? input.task.trim().replace(/\s+/g, ' ') : '';
-  if (task.length < 5 || task.length > MAX.task) return { error: 'Write the module’s pre-assessment task (one plain sentence).' };
+  const criteria = readAssessmentCriteria(input.criteria);
+  if (criteria.error) return criteria;
+  // The main objectives it's asked under ("Not sure yet" asks every module of its phase).
+  const goalValues = Array.isArray(input.goals) ? [...new Set(input.goals)] : [];
+  const objectives = (await loadGoals(connection)).filter((goal) => goal.startPhase === null).map((goal) => goal.value);
+  if (goalValues.some((value) => !objectives.includes(value))) return { error: 'Choose the main objectives from the list. Reload the page if one was just changed.' };
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   if (note.length > MAX.note) return { error: `Keep the note under ${MAX.note} characters.` };
-  const taskCriteria = readCriteria(input.taskCriteria, 'The module task');
-  if (taskCriteria.error) return taskCriteria;
   const competencies = readList(input.competencies, 'competencies');
   if (competencies.error) return competencies;
   const topics = readList(input.topics, 'topics');
@@ -342,8 +356,9 @@ async function readModule(connection, body, moduleId = null) {
   }
   return {
     value: {
-      title, phase, phaseName: phaseRow.name, hours, description, task, needs, note: note || null,
-      competencies: competencies.value, topics: topics.value, taskCriteria: taskCriteria.value,
+      title, phase, phaseName: phaseRow.name, hours, description, needs, note: note || null,
+      competencies: competencies.value, topics: topics.value, criteria: criteria.value,
+      goalTracks: goalValues.length ? JSON.stringify(goalValues) : null,
       usesComputer: Boolean(input.usesComputer), foundation: Boolean(input.foundation),
     },
   };
@@ -386,10 +401,10 @@ async function addModule(req, res) {
     const categoryId = await phaseCategory(connection, m.phase, m.phaseName);
     const [skill] = await connection.query('INSERT INTO skills (category_id, name, slug, is_approved) VALUES (?, ?, ?, 1)', [categoryId, m.title.slice(0, 150), slug]);
     const [module] = await connection.query(
-      `INSERT INTO learning_modules (slug, phase, title, description, competencies, topics, task, task_criteria, uses_computer, recommend_as_foundation,
+      `INSERT INTO learning_modules (slug, phase, title, description, competencies, topics, assessment_criteria, goal_tracks, uses_computer, recommend_as_foundation,
          learner_note, hours, sort_order, approval_status, is_elevate_program)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
-      [slug, phaseLabel(m.phase), m.title, m.description, m.competencies, m.topics, m.task, m.taskCriteria, m.usesComputer ? 1 : 0,
+      [slug, phaseLabel(m.phase), m.title, m.description, m.competencies, m.topics, m.criteria, m.goalTracks, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, await endOfPhase(connection, m.phase)]
     );
     await connection.query('INSERT INTO module_skills (module_id, skill_id, is_primary) VALUES (?, ?, 1)', [module.insertId, skill.insertId]);
@@ -411,9 +426,9 @@ async function updateModule(req, res) {
     const m = input.value;
     const moved = phaseNumber(current.phase) !== m.phase;
     await connection.query(
-      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, competencies = ?, topics = ?, task = ?, task_criteria = ?, uses_computer = ?,
+      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, competencies = ?, topics = ?, assessment_criteria = ?, goal_tracks = ?, uses_computer = ?,
          recommend_as_foundation = ?, learner_note = ?, hours = ?${moved ? ', sort_order = ?' : ''} WHERE id = ?`,
-      [m.title, phaseLabel(m.phase), m.description, m.competencies, m.topics, m.task, m.taskCriteria, m.usesComputer ? 1 : 0,
+      [m.title, phaseLabel(m.phase), m.description, m.competencies, m.topics, m.criteria, m.goalTracks, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, ...(moved ? [await endOfPhase(connection, m.phase)] : []), moduleId]
     );
     // The skill behind it keeps the same name and phase (its slug stays, so links don't break).
@@ -422,7 +437,25 @@ async function updateModule(req, res) {
       'UPDATE skills s JOIN module_skills ms ON ms.skill_id = s.id AND ms.module_id = ? AND ms.is_primary = 1 SET s.name = ?, s.category_id = ?',
       [moduleId, m.title.slice(0, 150), categoryId]
     );
+    const [oldNeeds] = await connection.query('SELECT prerequisite_id FROM module_prerequisites WHERE module_id = ?', [moduleId]);
+    const needsChanged = oldNeeds.map((row) => Number(row.prerequisite_id)).sort().join() !== [...m.needs].sort().join();
     await setPrerequisites(connection, moduleId, m.needs);
+    if (needsChanged) {
+      // Beneficiaries who already have this module follow the new Needs first
+      // without retaking the pre-assessment.
+      const [learners] = await connection.query(
+        `SELECT DISTINCT us.user_id FROM user_skills us
+         JOIN skills s ON s.id = us.skill_id
+         JOIN learning_modules lm ON lm.slug = s.slug
+         WHERE lm.id = ? AND us.relation_type = 'wants_to_learn' AND NOT (us.learning_status <=> 'completed')`,
+        [moduleId]
+      );
+      for (const { user_id: learnerId } of learners) {
+        await lockLearner(connection, learnerId);
+        await syncNextUpTopics(learnerId, connection);
+        await recomputeElevateAssignments(learnerId, connection);
+      }
+    }
     return { title: m.title };
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
@@ -503,7 +536,7 @@ async function removeModule(req, res) {
 // The answers to "What is your main objective in joining ELEVATE?", saved
 // together: renamed, added and removed. "Not sure yet" (starts from Phase 1)
 // always stays. An objective can be removed only while no beneficiary chose
-// it; its questions go with it.
+// it. Which modules each one asks about is ticked on the modules.
 async function saveGoals(req, res) {
   const input = req.body?.goals;
   if (!Array.isArray(input) || input.length > MAX.goals + 1) {
@@ -543,7 +576,6 @@ async function saveGoals(req, res) {
       if (Number(use.people)) {
         return { refuse: 409, message: `“${row.label}” can’t be removed: ${plural(use.people, 'beneficiary', 'beneficiaries')} chose it. You can rename it instead.` };
       }
-      // Its questions (objective_questions) are removed with it.
       await connection.query('DELETE FROM program_goals WHERE value = ?', [row.value]);
     }
     for (const goal of goals) {
@@ -564,64 +596,7 @@ async function saveGoals(req, res) {
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
   await logActivity({ userId: req.user.id, action: 'training_design', details: 'Edited the main objectives of the pre-assessment' });
-  res.json({ success: true, message: 'Main objectives saved. Add each new one’s questions with its Questions button.' });
+  res.json({ success: true, message: 'Main objectives saved. Tick a new one on the modules it asks about (Edit on each module).' });
 }
 
-// The pre-assessment questions under one main objective, saved together in
-// order: [{ moduleId, prompt }]. Each checks a module of the training design;
-// several can check the same module (their ratings are averaged).
-// "Not sure yet" has no list: it asks each module's own task for its phase.
-const MAX_QUESTIONS = 40;
-async function saveObjectiveQuestions(req, res) {
-  const value = String(req.params.value || '');
-  const input = req.body?.questions;
-  if (!Array.isArray(input)) return res.status(400).json({ success: false, message: 'Send the list of questions.' });
-  if (input.length > MAX_QUESTIONS) return res.status(400).json({ success: false, message: `A main objective can have up to ${MAX_QUESTIONS} questions.` });
-  const questions = input.map((item, index) => ({
-    moduleId: Number(item?.moduleId),
-    prompt: typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '',
-    criteria: readCriteria(item?.criteria, `Question ${index + 1}`),
-    // How much it counts toward its module's score: 1 (normal) to 5.
-    weight: item?.weight === undefined || item?.weight === null ? 1 : Number(item.weight),
-  }));
-  const badWeight = questions.findIndex((item) => !Number.isInteger(item.weight) || item.weight < 1 || item.weight > 5);
-  if (badWeight !== -1) return res.status(400).json({ success: false, message: `Question ${badWeight + 1}: the weight must be 1 to 5.` });
-  const badCriteria = questions.find((item) => item.criteria.error);
-  if (badCriteria) return res.status(400).json({ success: false, message: badCriteria.criteria.error });
-  const badPrompt = questions.findIndex((item) => item.prompt.length < 5 || item.prompt.length > MAX.task);
-  if (badPrompt !== -1) return res.status(400).json({ success: false, message: `Question ${badPrompt + 1}: write one plain sentence (5 to ${MAX.task} characters).` });
-  const noModule = questions.findIndex((item) => !Number.isInteger(item.moduleId) || item.moduleId < 1);
-  if (noModule !== -1) return res.status(400).json({ success: false, message: `Question ${noModule + 1}: choose the module it checks.` });
-  if (new Set(questions.map((item) => item.prompt.toLowerCase())).size !== questions.length) {
-    return res.status(400).json({ success: false, message: 'Two of the questions are the same. Make each one different.' });
-  }
-  const result = await withTransaction(async (connection) => {
-    const [[goal]] = await connection.query('SELECT value, label, start_phase FROM program_goals WHERE value = ? FOR UPDATE', [value]);
-    if (!goal) return { refuse: 404, message: 'That main objective was not found. Reload the page.' };
-    if (goal.start_phase !== null) return { refuse: 400, message: `“${goal.label}” asks each module of its phase, so it has no question list.` };
-    const moduleIds = [...new Set(questions.map((item) => item.moduleId))];
-    if (moduleIds.length) {
-      // A hidden module's questions can stay; they're just not asked while it's hidden.
-      const [found] = await connection.query(`SELECT lm.id FROM learning_modules lm WHERE ${DESIGN_MODULE} AND lm.id IN (?)`, [moduleIds]);
-      if (found.length !== moduleIds.length) return { refuse: 400, message: 'Choose each question’s module from the modules of the training design.' };
-    }
-    await connection.query('DELETE FROM objective_questions WHERE goal_value = ?', [value]);
-    for (const [index, item] of questions.entries()) {
-      await connection.query(
-        'INSERT INTO objective_questions (goal_value, module_id, prompt, criteria, weight, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
-        [value, item.moduleId, item.prompt, item.criteria.value, item.weight, index + 1]
-      );
-    }
-    return { label: goal.label };
-  });
-  if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
-  await logActivity({ userId: req.user.id, action: 'training_design', details: `Edited the questions of “${result.label}” (${plural(questions.length, 'question', 'questions')})` });
-  res.json({
-    success: true,
-    message: questions.length
-      ? `Questions for “${result.label}” saved. The next beneficiaries who choose it are asked these.`
-      : `“${result.label}” has no questions now, so it isn’t offered in the pre-assessment until you add some.`,
-  });
-}
-
-module.exports = { saveGoals, saveObjectiveQuestions, getTrainingDesign, addPhase, updatePhase, deletePhase, addModule, updateModule, moveModule, setModuleHidden, removeModule };
+module.exports = { saveGoals, getTrainingDesign, addPhase, updatePhase, deletePhase, addModule, updateModule, moveModule, setModuleHidden, removeModule };

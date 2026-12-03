@@ -1,16 +1,15 @@
 // ELEVATE pre-assessment (the training designs' "Orientation, Pre-test,
 // Profiling"): one general list for every beneficiary. Their main objective
 // (a "goal" in the code and database), whether they've used a computer, and
-// the questions the admin wrote for that objective, each rated Never / With
-// help / On my own. Each question checks one module; a module's ratings,
-// averaged, decide whether they learn it.
+// the criteria of each module asked under that objective, each rated Never /
+// With help / On my own. A module's ratings, averaged with the criteria's
+// weights, are its capability, which decides whether they learn it.
 //
 // The modules come from the training design (every visible module of every
 // phase), which the admin manages (lib/programPhases.js): each module has its
-// task, its prerequisites, and a few options. `topics` below is that list:
-// { code, moduleId, slug, title, phase, skillId, task, goals, needs, computerBased, foundation, note }.
-// `questions` is each objective's questions (loadObjectiveQuestions):
-// Map objective value -> [{ moduleId, prompt }].
+// criteria, the main objectives it's asked under, its prerequisites, and a few
+// options. `topics` below is that list:
+// { code, moduleId, slug, title, phase, skillId, criteria, goals, needs, computerBased, foundation, note }.
 const { phaseNumber } = require('./programPhases');
 
 const RATING_SCALE = [
@@ -22,15 +21,22 @@ const RATING_SCALE = [
 // Rating -> level on the 0-3 scale the bands, matching and results use.
 const LEVEL_FOR_RATING = [0, 1.0, 2.0];
 
-// The beneficiary's main objective decides what's asked: its questions, and so
-// the modules they check. The objectives ({ value, label, startPhase }) are the
-// admin's (loadGoals in lib/programPhases.js). "Not sure yet" has a startPhase
-// instead: it asks each module's own task for that phase (or the next phase,
-// once those are all finished), or for every module when it's 0 (All phases).
+// The beneficiary's main objective decides what's asked: the modules asked
+// under it, each with all its criteria. The objectives ({ value, label,
+// startPhase }) are the admin's (loadGoals in lib/programPhases.js). "Not sure
+// yet" has a startPhase instead: it asks about every module of that phase (or
+// the next phase, once those are all finished), or of every phase when it's 0.
 
 // Phases 2 and 3 reported scheduling conflicts and overload, so only a few
 // topics are matched at once; the rest wait as next up.
 const ACTIVE_TOPIC_LIMIT = 4;
+const SLOT_REASON = `Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
+const WAIT_SENTENCE = /Starts once you can do .+? with help\./;
+const waitReason = (titles) => `Starts once you can do ${joinTitles(titles)} with help.`;
+// A next-up topic whose prerequisites are done waits only for a free slot.
+const prerequisitesDoneReason = (reason) => String(reason || '').replace(WAIT_SENTENCE, SLOT_REASON);
+// A topic that now waits on prerequisites (the admin added them later); keeps the module's note.
+const waitingReason = (reason, titles) => [waitReason(titles), String(reason || '').replace(WAIT_SENTENCE, '').replace(SLOT_REASON, '').trim()].filter(Boolean).join(' ');
 
 const BANDS = [
   { band: 'beginner', below: 1.0, proficiency: 'beginner', label: 'Beginner' },
@@ -50,43 +56,33 @@ function bandFor(level) {
 
 // What an objective asks: { topics, rows }. topics are the modules it checks,
 // in the training design's order (scoring and matching use that order); rows
-// are its questions in the admin's order, { slug, prompt, criteria, weight, index }
+// are their criteria, module by module, { slug, prompt, criteria, weight, index }
 // (criteria: what each answer means, [never, with help, on my own] or null;
-// weight: how much it counts toward its module's score, 1 to 5; index: the
-// question's place among that module's questions). Without `questions` (the
-// tests), each module the objective is ticked on asks its own task.
-function askedFor(goalTrack, topics, goals, questions) {
+// weight: how much it counts toward the module's capability, 1 to 5; index:
+// the criterion's place in the module's list).
+function askedFor(goalTrack, topics, goals) {
   const goal = goals.find((item) => item.value === goalTrack);
   if (!goal) return { topics: [], rows: [] };
-  let rows;
+  let asked;
   if (goal.startPhase !== null) {
-    let phaseTopics = topics;
+    asked = topics;
     if (goal.startPhase !== 0) {
       const first = Math.min(...topics.map((topic) => phaseNumber(topic.phase)).filter((phase) => phase >= goal.startPhase));
-      phaseTopics = topics.filter((topic) => phaseNumber(topic.phase) === first);
+      asked = topics.filter((topic) => phaseNumber(topic.phase) === first);
     }
-    rows = phaseTopics.map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null, weight: 1 }));
-  } else if (questions) {
-    const slugById = new Map(topics.map((topic) => [topic.moduleId, topic.slug]));
-    // Questions on modules not offered now (hidden, or already finished) aren't asked.
-    rows = (questions.get(goal.value) || [])
-      .filter((question) => slugById.has(question.moduleId))
-      .map((question) => ({ slug: slugById.get(question.moduleId), prompt: question.prompt, criteria: question.criteria || null, weight: question.weight || 1 }));
   } else {
-    rows = topics.filter((topic) => topic.goals?.includes(goal.value)).map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null, weight: 1 }));
+    asked = topics.filter((topic) => topic.goals?.includes(goal.value));
   }
-  const seen = new Map();
-  rows = rows.map((row) => {
-    const index = seen.get(row.slug) || 0;
-    seen.set(row.slug, index + 1);
-    return { ...row, index };
-  });
-  return { topics: topics.filter((topic) => seen.has(topic.slug)), rows };
+  asked = asked.filter((topic) => topic.criteria?.length);
+  const rows = asked.flatMap((topic) => topic.criteria.map((item, index) => ({
+    slug: topic.slug, prompt: item.prompt, criteria: item.criteria || null, weight: item.weight || 1, index,
+  })));
+  return { topics: asked, rows };
 }
 
 // The modules shown for an objective, in the training design's order.
-function topicsForGoal(goalTrack, topics, goals, questions) {
-  return askedFor(goalTrack, topics, goals, questions).topics;
+function topicsForGoal(goalTrack, topics, goals) {
+  return askedFor(goalTrack, topics, goals).topics;
 }
 
 // The questions asked about each module: Map slug -> [prompt, …].
@@ -105,8 +101,8 @@ function weightsBySlug(rows) {
 
 // The modules the learner rates: their objective's modules, minus computer modules
 // when they have never used a computer (those start from the basics without being asked).
-function topicsToCheck(usedComputer, topics, goalTrack, goals, questions) {
-  return topicsForGoal(goalTrack, topics, goals, questions).filter((topic) => usedComputer || !topic.computerBased);
+function topicsToCheck(usedComputer, topics, goalTrack, goals) {
+  return topicsForGoal(goalTrack, topics, goals).filter((topic) => usedComputer || !topic.computerBased);
 }
 
 // One rating per question about a module: { ratings: [...] }, or { rating } when there's one.
@@ -117,12 +113,12 @@ function ratingsOf(answer, count) {
 }
 
 // The questionnaire as the learner sees it. An objective with nothing to ask
-// (no questions yet, or "Not sure yet" starting from an empty phase) isn't offered.
-function publicQuestionnaire(topics, goals, questions) {
+// (no modules yet, or "Not sure yet" starting from an empty phase) isn't offered.
+function publicQuestionnaire(topics, goals) {
   return {
     ratingScale: RATING_SCALE,
     tracks: goals.map((goal) => {
-      const asked = askedFor(goal.value, topics, goals, questions);
+      const asked = askedFor(goal.value, topics, goals);
       const shows = asked.topics.map((topic) => topic.slug);
       // "Not sure yet" also carries the answer "Specific objective", where they type their own.
       return { value: goal.value, label: goal.label, slugs: shows, shows, rows: asked.rows, undecided: goal.startPhase !== null };
@@ -135,7 +131,6 @@ function publicQuestionnaire(topics, goals, questions) {
       phase: topic.phase,
       computerBased: topic.computerBased,
       note: topic.note,
-      task: topic.task,
     })),
   };
 }
@@ -144,13 +139,13 @@ function isIntInRange(value, min, max) {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-function validateSubmission(body, topics, goals, questions) {
+function validateSubmission(body, topics, goals) {
   const input = body || {};
   const profile = input.profile || {};
   const goal = goals.find((item) => item.value === profile.goalTrack);
   if (!goal) return { error: 'Choose your main objective for joining ELEVATE.' };
   // Nothing to ask would replace their topics with none.
-  const asked = askedFor(profile.goalTrack, topics, goals, questions);
+  const asked = askedFor(profile.goalTrack, topics, goals);
   if (!asked.topics.length) return { error: 'This objective has no questions to ask yet. Choose another one.' };
   // A specific objective (typed) is saved with "Not sure yet", and asked about like it.
   const goalOther = typeof profile.goalOther === 'string' && goal.startPhase !== null ? profile.goalOther.trim() : '';
@@ -167,8 +162,8 @@ function validateSubmission(body, topics, goals, questions) {
   const answers = input.answers && typeof input.answers === 'object' ? input.answers : {};
   const cleanAnswers = {};
   const prompts = promptsBySlug(asked.rows);
-  for (const topic of topicsToCheck(profile.usedComputer, topics, profile.goalTrack, goals, questions)) {
-    const asks = prompts.get(topic.slug) || [topic.task];
+  for (const topic of topicsToCheck(profile.usedComputer, topics, profile.goalTrack, goals)) {
+    const asks = prompts.get(topic.slug);
     const ratings = ratingsOf(answers[topic.slug], asks.length);
     const missing = asks.findIndex((prompt, index) => !isIntInRange(ratings[index], 0, RATING_SCALE.length - 1));
     if (missing !== -1 || ratings.length !== asks.length) {
@@ -199,13 +194,13 @@ function joinTitles(titles) {
 }
 
 // Level comes straight from the rating: Never 0, With help 1.0, On my own 2.0.
-// With several questions about a module, its rating and level are the
-// averages weighted by each question's weight (the admin's 1 to 5), so it
-// counts as known (2.0) only when every one is "On my own".
+// A module's rating and level are the averages over its criteria weighted by
+// each criterion's weight (the admin's 1 to 5), so it counts as known (2.0,
+// capability 100%) only when every one is "On my own".
 // Modules below 2.0 are learning topics, in the training design's order; the
 // first four that aren't waiting on a prerequisite are active.
-function scoreSubmission({ profile, answers }, topics, goals, questions) {
-  const asked = askedFor(profile.goalTrack, topics, goals, questions);
+function scoreSubmission({ profile, answers }, topics, goals) {
+  const asked = askedFor(profile.goalTrack, topics, goals);
   const shown = asked.topics;
   const prompts = promptsBySlug(asked.rows);
   const weights = weightsBySlug(asked.rows);
@@ -219,10 +214,11 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
     const answer = answers[topic.slug];
     if (!answer) {
       return {
-        slug: topic.slug, skipped: true, selfScore: null, checkCorrect: null, checkTotal: 0, level: 0, flagged: false, answers: null,
+        slug: topic.slug, skipped: true, selfScore: null, checkCorrect: null, checkTotal: 0, level: 0, flagged: false, answers: null, breakdown: null,
       };
     }
-    const ratings = ratingsOf(answer, (prompts.get(topic.slug) || [topic.task]).length);
+    const asks = prompts.get(topic.slug) || [];
+    const ratings = ratingsOf(answer, asks.length);
     // Older answers can have fewer ratings than questions now: those count equally.
     const known = weights.get(topic.slug) || [];
     const weightsOf = ratings.map((rating, index) => (ratings.length === known.length ? known[index] : 1));
@@ -235,6 +231,8 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
       level: average(ratings.map((rating) => LEVEL_FOR_RATING[rating]), weightsOf),
       flagged: false,
       answers: answer,
+      // Each question's answer and weight, so results can show how the readiness was computed.
+      breakdown: ratings.map((rating, index) => ({ prompt: asks[index] || '', weight: weightsOf[index], rating })),
     };
   });
 
@@ -261,7 +259,7 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
         reason = why;
       } else {
         outcome = 'next_up';
-        reason = `${why} Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
+        reason = `${why} ${SLOT_REASON}`;
       }
     } else if (entry.level >= 2.0) {
       outcome = 'refresher';
@@ -270,14 +268,14 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
       const unmet = topic.needs.filter((slug) => levelBySlug.has(slug) && levelBySlug.get(slug) < 1.0);
       if (unmet.length) {
         outcome = 'next_up';
-        reason = `Starts once you can do ${joinTitles(unmet.map(titleOf))} with help.`;
+        reason = waitReason(unmet.map(titleOf));
       } else if (activeCount < ACTIVE_TOPIC_LIMIT) {
         outcome = 'active';
         activeCount += 1;
         reason = entry.skipped ? 'Starts from the basics because you haven’t used a computer yet.' : null;
       } else {
         outcome = 'next_up';
-        reason = `Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
+        reason = SLOT_REASON;
       }
     }
     // The module's own note for beneficiaries (e.g. the spoken English check).
@@ -333,13 +331,13 @@ function nextLevel(asked, topics) {
     let reason = why;
     if (waitsFor.length) {
       outcome = 'next_up';
-      reason = `${why} Starts once you can do ${joinTitles(waitsFor.map((slug) => picked.find((item) => item.slug === slug).title))} with help.`;
+      reason = `${why} ${waitReason(waitsFor.map((slug) => picked.find((item) => item.slug === slug).title))}`;
     } else if (active < ACTIVE_TOPIC_LIMIT) {
       outcome = 'active';
       active += 1;
     } else {
       outcome = 'next_up';
-      reason = `${why} Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
+      reason = `${why} ${SLOT_REASON}`;
     }
     return {
       slug: topic.slug,
@@ -368,6 +366,8 @@ function nextLevel(asked, topics) {
 module.exports = {
   ACTIVE_TOPIC_LIMIT,
   BANDS,
+  prerequisitesDoneReason,
+  waitingReason,
   publicQuestionnaire,
   validateSubmission,
   scoreSubmission,

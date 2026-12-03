@@ -107,6 +107,60 @@ function CompletionRing({ percent }) {
   );
 }
 
+// Change your password, e.g. the temporary one the project leader gave you.
+function ChangePassword() {
+  const empty = { current: '', next: '', confirm: '' };
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState('');
+
+  async function save(event) {
+    event.preventDefault();
+    setError('');
+    setDone('');
+    if (form.next !== form.confirm) return setError('The new passwords don’t match.');
+    setBusy(true);
+    try {
+      const response = await axiosClient.put('/users/me/password', { currentPassword: form.current, newPassword: form.next });
+      setForm(empty);
+      setOpen(false);
+      setDone(response.data.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Could not change your password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = (key, label, autoComplete) => (
+    <label className="block text-sm font-semibold text-slate-800">
+      {label}
+      <input type="password" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} autoComplete={autoComplete} required minLength={key === 'current' ? undefined : 8} maxLength={72} className={`${inputClass} mt-1 font-normal`} />
+    </label>
+  );
+
+  return (
+    <div className="mt-4 border-t border-stone-100 pt-4 text-left">
+      {done && <p role="status" className="mb-2 text-sm text-emerald-700">{done}</p>}
+      {!open && <button type="button" onClick={() => { setOpen(true); setDone(''); }} className="text-sm font-semibold text-brand-600 hover:underline">Change password</button>}
+      {open && (
+        <form onSubmit={save} className="space-y-3">
+          {field('current', 'Current password', 'current-password')}
+          {field('next', 'New password (at least 8 characters)', 'new-password')}
+          {field('confirm', 'New password again', 'new-password')}
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className="rounded-lg bg-accent-500 px-4 py-2 text-sm font-bold text-brand-900 hover:bg-accent-550 disabled:opacity-50">{busy ? 'Saving…' : 'Save password'}</button>
+            <button type="button" onClick={() => { setOpen(false); setForm(empty); setError(''); }} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-slate-600 hover:bg-stone-50">Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 export default function Profile() {
   const { user, updateUser } = useAuth();
   const [profile, setProfile] = useState(null);
@@ -259,6 +313,7 @@ export default function Profile() {
                 {missing.length > 0 && <p className="mt-0.5 text-xs text-slate-500">Still missing: {missing.join(', ')}</p>}
               </div>
             </div>
+            <ChangePassword />
           </aside>
 
           <form onSubmit={saveProfile} className="space-y-6 lg:col-span-2">

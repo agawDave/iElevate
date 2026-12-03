@@ -30,6 +30,10 @@ export const ACTIVITY_LABELS = {
   module_changes_requested: 'Asked for changes to a module',
   training_design: 'Changed the training design',
   specialist_account: 'Invited or added a specialist',
+  account_deleted: 'Deleted an account',
+  account_restored: 'Restored an account',
+  account_purged: 'Deleted an account permanently',
+  password_reset: 'Reset a password',
 };
 
 // Groups for the colored marker next to each entry.
@@ -43,6 +47,7 @@ export const ACTIVITY_GROUPS = {
   certificate_issued: 'done', topic_reopened: 'stage', portfolio_added: 'learning', recommendation_requested: 'done', recommendation_written: 'done',
   module_submitted: 'learning', module_approved: 'done', module_changes_requested: 'stage',
   training_design: 'stage', specialist_account: 'access',
+  account_deleted: 'access', account_restored: 'access', account_purged: 'access', password_reset: 'access',
 };
 
 export const ACTIVITY_GROUP_STYLES = {

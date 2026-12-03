@@ -4,34 +4,30 @@ import axiosClient from '../../api/axiosClient';
 import { WeeklyTrendChart } from '../../components/charts/PipelineCharts';
 import { SkeletonLines } from '../../components/ui/Skeleton';
 import DirectChatPanel, { MessageButton } from '../../components/chat/DirectChatPanel';
-import { InvitesPanel, SpecialistFormPanel, SwitchTypeButton } from '../../components/admin/SpecialistAccounts';
+import { InvitesPanel, SpecialistFormPanel } from '../../components/admin/SpecialistAccounts';
 import { headerButtonClass, headerPrimaryClass } from '../../components/layout/PageHeader';
 import { SEX_LABELS, SPECIALIST_ROLE_LABELS } from '../../lib/profileLabels';
 import {
   AdminHeader,
-  DateCell,
   DetailPanel,
   DetailRow,
   DirectoryTable,
-  FilterSelect,
-  HeaderTabs,
-  MoreFilters,
   Pagination,
-  PersonCell,
   ProfileHeader,
   SearchBox,
-  STATUS_FILTER,
   StatusBadge,
-  clearButtonClass,
   formatDate,
+  orNotSet,
   useDirectory,
 } from '../../components/admin/Directory';
 
 const PROGRESS = { incoming: 'Incoming', ongoing: 'Ongoing', completed: 'Completed' };
 const PROGRESS_STYLES = { incoming: 'text-accent-600', ongoing: 'text-brand-600', completed: 'text-emerald-700' };
 const LEVEL_LABELS = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced', expert: 'Expert' };
+// Signed up with an invite link, or the project leader created the account.
+const joinedThrough = (person) => (Number(person.joined_by_invite) ? 'Invite' : 'Added by project leader');
 
-function SpecialistDetail({ id, onChat, onEdit, onSwitched, version = 0 }) {
+function SpecialistDetail({ id, onChat, onSwitched }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [learnerFilter, setLearnerFilter] = useState('');
@@ -40,7 +36,7 @@ function SpecialistDetail({ id, onChat, onEdit, onSwitched, version = 0 }) {
     axiosClient.get(`/admin/specialists/${id}`)
       .then((response) => setData(response.data.data))
       .catch((requestError) => setError(requestError.response?.data?.message || 'Unable to load this specialist.'));
-  }, [id, version]);
+  }, [id]);
   if (error) return <p role="alert" className="text-sm text-red-600">{error}</p>;
   if (!data) return <SkeletonLines lines={8} label="Loading this specialist…" />;
   const learners = data.learners.filter((learner) => !learnerFilter
@@ -50,16 +46,17 @@ function SpecialistDetail({ id, onChat, onEdit, onSwitched, version = 0 }) {
       <ProfileHeader name={data.full_name} email={data.email} src={data.avatar_url} status={data.status} />
       <div className="flex flex-wrap items-center gap-2">
         <MessageButton userId={id} onOpen={onChat} />
-        {data.status !== 'deleted' && <button type="button" onClick={() => onEdit(data)} className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-stone-50">Edit details</button>}
-        {data.status !== 'deleted' && <SwitchTypeButton person={{ id, name: data.full_name }} to="beneficiary" onSwitched={onSwitched} />}
       </div>
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent-600">Profile</h3>
         <dl>
-          <DetailRow label="Status"><StatusBadge status={data.status} /></DetailRow>
-          <DetailRow label="Role">{SPECIALIST_ROLE_LABELS[data.specialist_role]}</DetailRow>
-          <DetailRow label="Gender">{SEX_LABELS[data.sex]}</DetailRow>
+          <DetailRow label="Complete name">{data.full_name}</DetailRow>
+          <DetailRow label="Email address">{data.email}</DetailRow>
           <DetailRow label="Contact no.">{data.mobile_number}</DetailRow>
+          <DetailRow label="Gender">{SEX_LABELS[data.sex]}</DetailRow>
+          <DetailRow label="Role">{SPECIALIST_ROLE_LABELS[data.specialist_role]}</DetailRow>
+          <DetailRow label="Joined through">{joinedThrough(data)}</DetailRow>
+          <DetailRow label="Status"><StatusBadge status={data.status} /></DetailRow>
           <DetailRow label="Organization">{data.school_or_org}</DetailRow>
           <DetailRow label="Face-to-face area">{[data.barangay && `Brgy. ${data.barangay}`, data.city, data.province].filter(Boolean).join(', ')}</DetailRow>
           <DetailRow label="Teaches by">{data.learning_modes.join(', ').replace(/_/g, '-')}</DetailRow>
@@ -123,62 +120,64 @@ function SpecialistDetail({ id, onChat, onEdit, onSwitched, version = 0 }) {
 }
 
 export default function AdminSpecialists() {
-  const { rows, pagination, extra, loading, error, params, setParam, setParams, clearAll, reload } = useDirectory('/admin/specialists', { sort: 'name' });
+  const { rows, pagination, loading, error, params, setParam, reload } = useDirectory('/admin/specialists', { sort: 'name' });
   const [selected, setSelected] = useState(null);
   const [chat, setChat] = useState(null);
-  const [form, setForm] = useState(null); // { mode: 'add' | 'invite' | 'edit', specialist }
+  const [form, setForm] = useState(null); // { mode: 'add' | 'invite' }
   const [invitesOpen, setInvitesOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [version, setVersion] = useState(0);
-  const topics = extra.filters?.topics || [];
-  const counts = extra.counts || {};
-  const filtered = Object.keys(params).some((key) => !['sort', 'page', 'topics'].includes(key));
 
+  // As in the mockup: name, email, contact no., gender, role and how they joined.
+  // Topics, learners and last login are in the View panel (click the name).
   const columns = [
-    { key: 'name', label: 'Specialist', render: (row) => <div className="flex items-center gap-2"><PersonCell name={row.full_name} detail={row.email} status={row.status} avatar={row.avatar_url} />{row.unread_messages > 0 && <span className="shrink-0 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{row.unread_messages}<span className="sr-only"> unread messages</span></span>}</div> },
-    { key: 'role', label: 'Role', render: (row) => <span className="whitespace-nowrap text-slate-700">{SPECIALIST_ROLE_LABELS[row.specialist_role] || <span className="text-slate-400">Not set</span>}</span> },
-    { key: 'topics', label: 'Topics taught', render: (row) => <span className="line-clamp-2 max-w-xs text-slate-700">{row.topics_taught || <span className="text-slate-400">None yet</span>}</span> },
-    { key: 'incoming', label: 'Incoming', align: 'right' },
-    { key: 'ongoing', label: 'Ongoing', align: 'right' },
-    { key: 'completed', label: 'Completed', align: 'right' },
-    { key: 'last', label: 'Last login', render: (row) => <DateCell value={row.last_login_at} /> },
+    {
+      key: 'name',
+      label: 'Name',
+      render: (row) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={(event) => { event.stopPropagation(); setSelected(row); }} className="text-left font-bold text-brand-800 hover:underline">{row.full_name}</button>
+          {row.status !== 'active' && <StatusBadge status={row.status} />}
+          {row.unread_messages > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{row.unread_messages}<span className="sr-only"> unread messages</span></span>}
+        </span>
+      ),
+    },
+    { key: 'email', label: 'Email address', render: (row) => <span className="text-slate-700 [overflow-wrap:anywhere]">{row.email}</span> },
+    { key: 'mobile', label: 'Contact no.', render: (row) => <span className="whitespace-nowrap text-slate-700">{orNotSet(row.mobile_number)}</span> },
+    { key: 'sex', label: 'Gender', render: (row) => <span className="whitespace-nowrap text-slate-700">{orNotSet(SEX_LABELS[row.sex])}</span> },
+    { key: 'role', label: 'Role', render: (row) => <span className="whitespace-nowrap text-slate-700">{orNotSet(SPECIALIST_ROLE_LABELS[row.specialist_role])}</span> },
+    { key: 'joined', label: 'Joined through', render: (row) => <span className="text-slate-700">{joinedThrough(row)}</span> },
   ];
 
   return (
     <AppLayout>
       <AdminHeader
         title="Specialists"
-        tabs={(
-          <HeaderTabs
-            label="Topics"
-            value={params.topics === 'none' ? 'none' : ''}
-            onChange={(value) => setParams({ topics: value, topicId: '' })}
-            tabs={[
-              { value: '', label: 'All', count: counts.everyone },
-              { value: 'none', label: 'No topics yet', count: counts.none, alert: counts.none > 0 },
-              { value: 'messages', label: 'Messages', count: counts.messages, alert: counts.unread > 0 },
-            ]}
-          />
+        meta="They join through an invite, or the project leader adds them."
+        actions={(
+          <>
+            <button type="button" onClick={() => { setNotice(''); setForm({ mode: 'invite' }); }} className={headerButtonClass}>Invite specialist</button>
+            <button type="button" onClick={() => { setNotice(''); setForm({ mode: 'add' }); }} className={headerPrimaryClass}>+ Add specialist</button>
+          </>
         )}
       >
         <SearchBox value={params.q} onChange={(value) => setParam('q', value)} placeholder="Name, email, city or topic…" label="Search specialists" />
-        {params.topics !== 'none' && (
-          <FilterSelect
-            label="Teaches"
-            value={params.topicId}
-            onChange={(value) => setParam('topicId', value)}
-            options={[{ value: '', label: 'Any topic' }, ...topics.map((topic) => ({ value: String(topic.id), label: topic.title }))]}
-          />
-        )}
-        <FilterSelect label="Sort" value={params.sort} onChange={(value) => setParam('sort', value)} options={[{ value: 'name', label: 'Name A–Z' }, { value: 'learners', label: 'Most learners' }, { value: 'newest', label: 'Newest first' }]} />
-        <MoreFilters active={params.status ? 1 : 0}>
-          <FilterSelect label="Status" value={params.status} onChange={(value) => setParam('status', value)} options={STATUS_FILTER} />
-        </MoreFilters>
-        {filtered && <button type="button" onClick={() => clearAll(['topics'])} className={clearButtonClass}>Clear filters</button>}
-        <button type="button" onClick={() => { setNotice(''); setInvitesOpen(true); }} className={headerButtonClass}>Invites</button>
-        <button type="button" onClick={() => { setNotice(''); setForm({ mode: 'add' }); }} className={headerPrimaryClass}>+ Add specialist</button>
       </AdminHeader>
       {notice && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3.5">
+          <p className="font-bold text-brand-800">Invite</p>
+          <p className="text-sm text-slate-500">
+            They get a link and create their own account.{' '}
+            {/* Sent invites can be copied again or cancelled there. */}
+            <button type="button" onClick={() => { setNotice(''); setInvitesOpen(true); }} className="font-semibold text-brand-600 hover:underline">See sent invites</button>
+          </p>
+        </div>
+        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3.5">
+          <p className="font-bold text-brand-800">Add (assigned by the project leader)</p>
+          <p className="text-sm text-slate-500">The project leader creates the account and gives them the password.</p>
+        </div>
+      </div>
 
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <DirectoryTable
@@ -187,28 +186,24 @@ export default function AdminSpecialists() {
           loading={loading}
           error={error}
           onRowClick={(row) => setSelected(row)}
+          showView={false}
           selectedKey={selected?.id}
-          emptyText={filtered ? 'No specialists match these filters.' : params.topics === 'messages' ? 'No specialist has replied yet. Write to one with Message in their View panel.' : 'No specialists yet.'}
+          emptyText={params.q ? `No specialist matches “${params.q}”.` : 'No specialists yet. Invite one, or add their account yourself.'}
         />
         <Pagination pagination={pagination} onPage={(page) => setParam('page', String(page))} noun="specialists" />
       </section>
 
       <DetailPanel open={Boolean(selected)} title={selected?.full_name || ''} onClose={() => setSelected(null)}>
-        {selected && <SpecialistDetail id={selected.id} version={version} onChat={setChat} onEdit={(specialist) => setForm({ mode: 'edit', specialist })} onSwitched={(message) => { setSelected(null); setNotice(message); reload(); window.dispatchEvent(new Event('admin-counts-changed')); }} />}
+        {selected && <SpecialistDetail id={selected.id} onChat={setChat} onSwitched={(message) => { setSelected(null); setNotice(message); reload(); window.dispatchEvent(new Event('admin-counts-changed')); }} />}
       </DetailPanel>
       {invitesOpen && !form && <InvitesPanel onClose={() => setInvitesOpen(false)} onInvite={() => setForm({ mode: 'invite' })} />}
       {form && (
         <SpecialistFormPanel
-          key={`${form.mode}-${form.specialist?.id || ''}`}
+          key={form.mode}
           mode={form.mode}
-          specialist={form.specialist}
           onClose={() => setForm(null)}
-          onSaved={(message) => {
-            // Edits close at once; add and invite stay open to show the password or link.
-            if (message) { setForm(null); setNotice(message); }
-            setVersion((n) => n + 1);
-            reload();
-          }}
+          // Add and invite stay open to show the password or link.
+          onSaved={reload}
         />
       )}
       {chat && <DirectChatPanel conversation={chat} subtitle="Specialist" onClose={() => { setChat(null); reload(); }} onChanged={() => window.dispatchEvent(new Event('admin-counts-changed'))} />}
