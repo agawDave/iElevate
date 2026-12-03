@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import axiosClient from '../api/axiosClient';
 import ModuleChatPanel from '../components/modules/ModuleChatPanel';
+import CertificateUploadDialog from '../components/certificates/CertificateUploadDialog';
 import MaterialsPanel from '../components/modules/MaterialsPanel';
 import LearnerProfilePanel from '../components/modules/LearnerProfilePanel';
 import OutputsPanel from '../components/modules/OutputsPanel';
@@ -406,6 +407,7 @@ export default function Modules() {
   const [materialsFor, setMaterialsFor] = useState(null);
   const [profileFor, setProfileFor] = useState(null);
   const [outputsFor, setOutputsFor] = useState(null); // a learner row: rating their activity outputs
+  const [certificateFor, setCertificateFor] = useState(null); // { item, mode: 'issue' | 'replace' }
 
   const load = useCallback(async () => {
     try {
@@ -522,6 +524,25 @@ export default function Modules() {
     () => axiosClient.post(`/elevate/applications/${application.moduleId}/${application.beneficiaryId}/accept`));
   const openPostTest = (item) => act(`post-${item.moduleId}-${item.beneficiaryId}`,
     () => axiosClient.post(`/elevate/tests/module/${item.moduleId}/learners/${item.beneficiaryId}/open-post`));
+  // "Mark as completed" uploads the learner's certificate; "replace" swaps its file.
+  // Errors show in the dialog, which keeps it open.
+  async function submitCertificate(file) {
+    const { item, mode } = certificateFor;
+    const body = new FormData();
+    body.append('certificate', file);
+    const base = `/modules/${item.moduleId}/learners/${item.beneficiaryId}`;
+    const response = mode === 'replace'
+      ? await axiosClient.put(`${base}/certificate`, body)
+      : await axiosClient.post(`${base}/complete`, body);
+    setCertificateFor(null);
+    setError('');
+    setNotice(response.data.message);
+    await load();
+  }
+  async function reopenTopic(item) {
+    if (!await confirm({ title: `Reopen ${item.moduleTitle} for ${item.otherUserName}?`, message: 'Their certificate is withdrawn and deleted.', confirmLabel: 'Reopen topic', danger: true })) return;
+    act(`reopen-${item.id}`, () => axiosClient.delete(`/modules/${item.moduleId}/learners/${item.beneficiaryId}/complete`));
+  }
   async function decline(application) {
     if (!await confirm({ title: `Decline ${application.learnerName}'s application?`, message: `Their application for ${application.moduleTitle} goes to the next specialist who fits.`, confirmLabel: 'Decline', danger: true })) return;
     act(`decline-${application.moduleId}-${application.beneficiaryId}`,
@@ -546,6 +567,16 @@ export default function Modules() {
     return testCounts(item.moduleId).post > 0 && Boolean(preTest) && !postTest && !faceToFace?.postTestOpened;
   };
   const score = (attempt) => (attempt ? `${attempt.score}/${attempt.total}` : '—');
+  // Shown before issuing a certificate: the learner's test scores, or a
+  // reminder that the post-test isn't done yet.
+  const completionNotice = (item) => {
+    const { preTest, postTest } = progressOf(item);
+    const firstName = (item.otherUserName || 'The learner').split(' ')[0];
+    if (hasTest(item) && !postTest) {
+      return { warn: true, text: `${firstName} ${preTest ? "hasn't taken the post-test yet" : "hasn't taken the pre-test or the post-test"}. You can still issue the certificate.` };
+    }
+    return preTest && postTest ? { warn: false, text: `Pre-test ${score(preTest)} → Post-test ${score(postTest)}.` } : null;
+  };
   // ELEVATE Phase 1, Phase 2, … in curriculum order.
   const phaseOrder = [...new Set(modules.map((module) => module.phase))];
 
@@ -687,10 +718,21 @@ export default function Modules() {
                         {activitiesOf(item).toRate ? `Rate outputs (${activitiesOf(item).toRate})` : 'Outputs'}
                       </button>
                     )}
+                    {tab === 'completed' && (
+                      <>
+                        <button type="button" onClick={() => setCertificateFor({ item, mode: 'replace' })} className={buttonStyles.outline}>
+                          {item.certificateHasFile ? 'Replace certificate' : 'Upload certificate'}
+                        </button>
+                        <button type="button" disabled={Boolean(busy)} onClick={() => reopenTopic(item)} className={`${buttonStyles.outline} disabled:opacity-50`}>Reopen topic</button>
+                      </>
+                    )}
                     {tab === 'ongoing' && canOpenPost(item) && (
                       <button type="button" disabled={Boolean(busy)} onClick={() => openPostTest(item)} className={buttonStyles.green}>
                         {busy === `post-${item.moduleId}-${item.beneficiaryId}` ? 'Opening…' : 'Open post-test'}
                       </button>
+                    )}
+                    {tab === 'ongoing' && (
+                      <button type="button" onClick={() => setCertificateFor({ item, mode: 'issue' })} className={buttonStyles.green}>Mark as completed</button>
                     )}
                     <button type="button" onClick={() => openChat(item)} className={`relative ${tab === 'ongoing' ? buttonStyles.primary : buttonStyles.outline}`}>
                       Chat{item.unreadCount ? ` (${item.unreadCount} new)` : ''}
@@ -720,7 +762,7 @@ export default function Modules() {
       <EmptyCard>
         {tab === 'ongoing'
           ? <EmptyState icon="users" title="No learners in progress">Learners you accept show here, with their chat and progress.</EmptyState>
-          : <EmptyState icon="award" title="No completed learners yet">Mark a learner completed from their chat to issue their certificate.</EmptyState>}
+          : <EmptyState icon="award" title="No completed learners yet">Mark a learner completed from the Ongoing tab to issue their certificate.</EmptyState>}
       </EmptyCard>
     );
   }
@@ -781,14 +823,20 @@ export default function Modules() {
             conversation={openConversation}
             module={topicOf(openConversation.moduleId, openConversation.moduleTitle, openConversation.phase)}
             isSpecialist={isSpecialist}
-            onOpenMaterials={() => setMaterialsFor(openConversation.moduleId)}
             onChanged={load}
             onClose={closeChat}
-            onViewProfile={isSpecialist ? () => setProfileFor(openConversation.beneficiaryId) : undefined}
-            progress={isSpecialist ? { ...progressOf(openConversation), hasTest: hasTest(openConversation) } : null}
           />
         </ChatDrawer>
       )}
+      <CertificateUploadDialog
+        open={Boolean(certificateFor)}
+        mode={certificateFor?.mode || 'issue'}
+        learnerName={certificateFor?.item.otherUserName || ''}
+        moduleTitle={certificateFor?.item.moduleTitle || ''}
+        notice={certificateFor?.mode === 'issue' ? completionNotice(certificateFor.item) : null}
+        onCancel={() => setCertificateFor(null)}
+        onSubmit={submitCertificate}
+      />
       {profileFor && <LearnerProfilePanel beneficiaryId={profileFor} onClose={() => setProfileFor(null)} />}
       {outputsFor && (
         <OutputsPanel

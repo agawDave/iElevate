@@ -1,13 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import axiosClient from '../../api/axiosClient';
+import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import useConversation from '../chat/useConversation';
-import CertificateUploadDialog from '../certificates/CertificateUploadDialog';
-import { openCertificate } from '../../lib/certificates';
 import { formatTime } from '../../lib/sessions';
 import { avatarTint, initials } from '../../lib/people';
-import { useConfirm } from '../../context/ConfirmContext';
 
 const STATUS_LABELS = { ongoing: 'Ongoing', completed: 'Completed' };
 const STATUS_STYLES = {
@@ -27,89 +22,26 @@ export function Avatar({ name, src, size = 'h-8 w-8' }) {
 }
 
 // The private chat for one topic between a learner and their specialist,
-// shown in a side panel from the topic's card on the Modules page.
-export default function ModuleChatPanel({ conversation, module, isSpecialist, onOpenMaterials, onChanged, onClose, onViewProfile, progress }) {
-  const confirm = useConfirm();
+// shown in a side panel from the Modules page. Chat only: the actions
+// (profile, materials, sessions, marking completed, certificates) are on the
+// learner's row and the topic's card.
+export default function ModuleChatPanel({ conversation, module, isSpecialist, onChanged, onClose }) {
   const { user } = useAuth();
-  const { messages, error, setError, canSend, send, listRef } = useConversation(conversation.id, onChanged);
+  const { messages, error, canSend, send, listRef } = useConversation(conversation.id, onChanged);
   const [draft, setDraft] = useState('');
-  const [notice, setNotice] = useState('');
-  const [certificateDialog, setCertificateDialog] = useState(null); // 'issue' | 'replace'
-  const [reopening, setReopening] = useState(false);
 
-  const conversationId = conversation.id;
   const otherName = conversation.otherUserName || (isSpecialist ? 'your learner' : 'your specialist');
   const firstName = otherName.split(' ')[0];
-  const completed = conversation.status === 'completed';
   const reasons = (module.matchReasons || []).filter((reason) => reason !== `Teaches ${module.title}`);
-
-  useEffect(() => {
-    setNotice('');
-    setDraft('');
-  }, [conversationId]);
-
-  // Before issuing a certificate: the learner's test scores, and a reminder
-  // if the post-test isn't done yet. progress: from the Modules page (specialists).
-  let completionNotice = null;
-  if (certificateDialog === 'issue' && progress) {
-    const { hasTest, preTest, postTest } = progress;
-    const scores = preTest && postTest ? `Pre-test ${preTest.score}/${preTest.total} → Post-test ${postTest.score}/${postTest.total}.` : '';
-    if (hasTest && !postTest) {
-      completionNotice = { warn: true, text: `${firstName} ${preTest ? "hasn't taken the post-test yet" : "hasn't taken the pre-test or the post-test"}. You can still issue the certificate.` };
-    } else if (scores) {
-      completionNotice = { warn: false, text: scores };
-    }
-  }
 
   function sendMessage(event) {
     event.preventDefault();
     if (send(draft.trim())) setDraft('');
   }
 
-  async function submitCertificate(file) {
-    const body = new FormData();
-    body.append('certificate', file);
-    const base = `/modules/${module.id}/learners/${conversation.beneficiaryId}`;
-    const response = certificateDialog === 'replace'
-      ? await axiosClient.put(`${base}/certificate`, body)
-      : await axiosClient.post(`${base}/complete`, body);
-    setCertificateDialog(null);
-    setError('');
-    setNotice(response.data.message);
-    onChanged?.();
-  }
-
-  async function reopenTopic() {
-    if (!await confirm({ title: `Reopen ${module.title} for ${otherName}?`, message: 'Their certificate is withdrawn and deleted.', confirmLabel: 'Reopen topic', danger: true })) return;
-    setReopening(true);
-    setError('');
-    setNotice('');
-    try {
-      const response = await axiosClient.delete(`/modules/${module.id}/learners/${conversation.beneficiaryId}/complete`);
-      setNotice(response.data.message);
-      onChanged?.();
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to reopen this topic.');
-    } finally {
-      setReopening(false);
-    }
-  }
-
-  async function viewCertificate() {
-    setError('');
-    try {
-      await openCertificate(conversation.certificateId);
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to open the certificate.');
-    }
-  }
-
-  const button = 'rounded-lg px-3 py-2 text-xs font-semibold';
-  const outline = `${button} border border-stone-300 text-slate-700 hover:bg-stone-50`;
-
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label={`Chat with ${otherName}`}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-3.5">
+      <header className="flex items-center gap-3 border-b border-slate-200 px-5 py-3.5">
         <Avatar name={otherName} src={conversation.otherUserAvatar} size="h-10 w-10" />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 truncate font-bold text-slate-900">
@@ -122,31 +54,9 @@ export default function ModuleChatPanel({ conversation, module, isSpecialist, on
           </p>
           <p className="truncate text-xs text-slate-500">{module.title} · {isSpecialist ? 'your learner' : 'your specialist'}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          {onViewProfile && <button type="button" onClick={onViewProfile} className={outline}>Profile</button>}
-          <button type="button" onClick={onOpenMaterials} className={outline}>Materials</button>
-          {isSpecialist && !completed && !conversation.learnerOnlineOnly && <Link to={`/sessions?moduleId=${module.id}&learner=${conversation.beneficiaryId}`} className={outline}>Book a session</Link>}
-          {!isSpecialist && completed && conversation.certificateHasFile && (
-            <button type="button" onClick={viewCertificate} className={`${button} bg-emerald-600 text-white hover:bg-emerald-700`}>View your certificate</button>
-          )}
-          {isSpecialist && !completed && conversation.beneficiaryId && (
-            <button type="button" onClick={() => setCertificateDialog('issue')} className={`${button} bg-emerald-600 text-white hover:bg-emerald-700`}>Mark as completed</button>
-          )}
-          {isSpecialist && completed && (
-            <>
-              {conversation.certificateHasFile && (
-                <button type="button" onClick={viewCertificate} className={`${button} border border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>View certificate</button>
-              )}
-              <button type="button" onClick={() => setCertificateDialog('replace')} className={outline}>
-                {conversation.certificateHasFile ? 'Replace certificate' : 'Upload certificate'}
-              </button>
-              <button type="button" onClick={reopenTopic} disabled={reopening} className={`${outline} disabled:opacity-50`}>Reopen topic</button>
-            </>
-          )}
-          {onClose && (
-            <button type="button" onClick={onClose} aria-label="Close chat" className="rounded-lg px-2 text-xl leading-none text-slate-500 hover:bg-stone-100">×</button>
-          )}
-        </div>
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close chat" className="shrink-0 rounded-lg px-2 text-xl leading-none text-slate-500 hover:bg-stone-100">×</button>
+        )}
       </header>
 
       {isSpecialist && (conversation.learnerNotes || conversation.learnerBand) && (
@@ -170,7 +80,6 @@ export default function ModuleChatPanel({ conversation, module, isSpecialist, on
           </ul>
         </details>
       )}
-      {notice && <p role="status" className="border-b border-emerald-100 bg-emerald-50 px-5 py-2 text-sm text-emerald-800">{notice}</p>}
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/70 px-5 py-4">
         {!messages.length && (
@@ -218,16 +127,6 @@ export default function ModuleChatPanel({ conversation, module, isSpecialist, on
         </button>
       </form>
       {error && <p role="alert" className="px-4 pb-3 text-sm text-red-600">{error}</p>}
-
-      <CertificateUploadDialog
-        open={Boolean(certificateDialog)}
-        mode={certificateDialog || 'issue'}
-        learnerName={otherName}
-        moduleTitle={module.title}
-        notice={completionNotice}
-        onCancel={() => setCertificateDialog(null)}
-        onSubmit={submitCertificate}
-      />
     </section>
   );
 }
