@@ -6,6 +6,9 @@
 @layer base {
   body {
     @apply bg-stone-50 font-sans text-slate-900 antialiased;
+    /* A long name with no spaces (e.g. a file name used as a module title)
+       wraps instead of running out of its card. */
+    overflow-wrap: break-word;
   }
 
   h1,
