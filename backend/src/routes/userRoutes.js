@@ -30,7 +30,8 @@ const upload = multer({
 router.get('/me', requireAuth, getMyProfile);
 router.patch('/me', requireAuth, upload.single('avatar'), updateMyProfile);
 // Wrong current passwords count, so a signed-in session can't be used to guess it.
-const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, skipSuccessfulRequests: true, message: { success: false, message: 'Too many tries. Please wait 15 minutes and try again.' } });
+// Counted per account, so people sharing one internet address (a training room) don't block each other.
+const passwordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, skipSuccessfulRequests: true, keyGenerator: (req) => String(req.user.id), message: { success: false, message: 'Too many tries. Please wait 15 minutes and try again.' } });
 router.put('/me/password', requireAuth, passwordLimiter, changeMyPassword);
 router.get('/me/preferred-setup', requireAuth, getMyPreferredSetup);
 router.put('/me/preferred-setup', requireAuth, updateMyPreferredSetup);

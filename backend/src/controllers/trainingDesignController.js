@@ -110,8 +110,8 @@ function readMonth(value) {
   return { value: `${match[0]}-01`, year: Number(match[1]) };
 }
 
-// A phase's details: title, status, planned hours, inclusive period (from and
-// to month), main objective and specific objectives.
+// A phase's details: title, status, planned hours and inclusive period (from
+// and to month).
 function readPhase(body) {
   const input = body || {};
   const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';

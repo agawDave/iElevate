@@ -10,6 +10,7 @@ CREATE TABLE `users` (
   `full_name` varchar(150) NOT NULL,
   `email` varchar(190) NOT NULL,
   `password_hash` varchar(255) DEFAULT NULL,
+  `password_changed_at` datetime DEFAULT NULL COMMENT 'Last password change or reset; sign-ins from before it stop working',
   `oauth_provider` enum('local','google','facebook') NOT NULL DEFAULT 'local',
   `oauth_id` varchar(190) DEFAULT NULL,
   `avatar_url` varchar(255) DEFAULT NULL,

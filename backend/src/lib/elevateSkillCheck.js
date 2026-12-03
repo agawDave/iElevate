@@ -38,6 +38,55 @@ const prerequisitesDoneReason = (reason) => String(reason || '').replace(WAIT_SE
 // A topic that now waits on prerequisites (the admin added them later); keeps the module's note.
 const waitingReason = (reason, titles) => [waitReason(titles), String(reason || '').replace(WAIT_SENTENCE, '').replace(SLOT_REASON, '').trim()].filter(Boolean).join(' ');
 
+// Which of a learner's topics start or wait now, so nobody retakes the
+// pre-assessment. `rows` are their topics in training-design order ({ id, slug,
+// title, learning_status, status_reason, assignment_status, offered, level });
+// `prerequisites` is Map slug -> [slugs]. As its note says, a topic waits only on
+// prerequisites the learner couldn't do with help and hasn't finished yet:
+//   - an open topic not applied to yet waits as next up, and a next-up one
+//     names what it waits on now (the admin may have changed Needs first);
+//     one applied to or being learned keeps going
+//   - next-up topics offered this year start until the active-topic limit
+// Returns { updates: [{ id, status, reason }] (status null: only the note), promoted: [slugs] }.
+function planNextUp(rows, prerequisites) {
+  const bySlug = new Map(rows.map((row) => [row.slug, row]));
+  // A need also holds back while it waits on its own needs (the training
+  // design refuses circles, so this ends).
+  const holdsBack = (slug) => {
+    const need = bySlug.get(slug);
+    return Boolean(need) && need.learning_status !== 'completed'
+      && (!(Number(need.level) >= 1.0) || (prerequisites.get(slug) || []).some(holdsBack));
+  };
+  const waitsOn = (row) => (prerequisites.get(row.slug) || []).filter(holdsBack);
+  const statusOf = new Map(rows.map((row) => [row, row.learning_status || 'active']));
+  const updates = [];
+  for (const row of rows) {
+    const status = statusOf.get(row);
+    if (status === 'completed' || (status === 'active' && ['pending', 'assigned'].includes(row.assignment_status))) continue;
+    const waitsFor = waitsOn(row);
+    if (!waitsFor.length) continue;
+    const reason = waitingReason(row.status_reason, waitsFor.map((slug) => bySlug.get(slug).title));
+    if (status === 'next_up' && reason === row.status_reason) continue;
+    updates.push({ id: row.id, status: 'next_up', reason });
+    statusOf.set(row, 'next_up');
+  }
+  let active = rows.filter((row) => statusOf.get(row) === 'active').length;
+  const promoted = [];
+  for (const row of rows) {
+    if (statusOf.get(row) !== 'next_up' || !Number(row.offered) || waitsOn(row).length) continue;
+    if (active >= ACTIVE_TOPIC_LIMIT) {
+      // Its prerequisites are done; don't keep saying it waits for them.
+      const reason = prerequisitesDoneReason(row.status_reason);
+      if (reason !== (row.status_reason || '')) updates.push({ id: row.id, status: null, reason });
+      continue;
+    }
+    updates.push({ id: row.id, status: 'active', reason: null });
+    active += 1;
+    promoted.push(row.slug);
+  }
+  return { updates, promoted };
+}
+
 const BANDS = [
   { band: 'beginner', below: 1.0, proficiency: 'beginner', label: 'Beginner' },
   { band: 'developing', below: 2.0, proficiency: 'intermediate', label: 'Developing' },
@@ -368,6 +417,7 @@ module.exports = {
   BANDS,
   prerequisitesDoneReason,
   waitingReason,
+  planNextUp,
   publicQuestionnaire,
   validateSubmission,
   scoreSubmission,

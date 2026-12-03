@@ -159,7 +159,9 @@ async function resetPassword(req, res) {
     return res.status(403).json({ success: false, message: 'Only an admin can reset another admin’s or moderator’s password.' });
   }
   const password = temporaryPassword();
-  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(password, 12), account.id]);
+  // password_changed_at signs out their open sessions (see refresh in authController);
+  // it uses this server's clock, like the sign-in tokens it's compared with.
+  await pool.query('UPDATE users SET password_hash = ?, password_changed_at = FROM_UNIXTIME(?) WHERE id = ?', [await bcrypt.hash(password, 12), Math.floor(Date.now() / 1000), account.id]);
   await logActivity({ userId: req.user.id, action: 'password_reset', targetUserId: account.id });
   res.json({ success: true, message: `${account.full_name}'s password was reset.`, data: { temporaryPassword: password } });
 }
@@ -188,11 +190,13 @@ async function purgeUser(req, res) {
       `SELECT 'certificates' AS folder, file_storage_name AS name FROM module_certificates WHERE user_id = ?
        UNION ALL SELECT 'activity-files', file_storage_name FROM module_activity_answers WHERE beneficiary_id = ?
        UNION ALL SELECT 'activity-files', file_storage_name FROM module_activities WHERE specialist_id = ?
+       UNION ALL SELECT 'activity-files', ans.file_storage_name FROM module_activity_answers ans
+         JOIN module_activities act ON act.id = ans.activity_id WHERE act.specialist_id = ?
        UNION ALL SELECT 'activity-files', file_storage_name FROM portfolio_items WHERE user_id = ?
        UNION ALL SELECT 'activity-files', file_storage_name FROM career_profiles WHERE user_id = ?
        UNION ALL SELECT 'module-resources', storage_filename FROM module_resources WHERE uploaded_by = ?
        UNION ALL SELECT 'uploads', SUBSTRING_INDEX(avatar_url, '/', -1) FROM users WHERE id = ? AND avatar_url LIKE '%/uploads/%'`,
-      [id, id, id, id, id, id, id]
+      [id, id, id, id, id, id, id, id]
     );
     await connection.query('DELETE FROM users WHERE id = ?', [id]);
     await connection.commit();

@@ -4,7 +4,7 @@ const {
   evaluateMatch,
 } = require('../lib/elevatePreferredSetup');
 const { evaluateTeachingFit, describeTeachingWaiting } = require('../lib/elevateTeachingFit');
-const { ACTIVE_TOPIC_LIMIT, prerequisitesDoneReason, waitingReason } = require('../lib/elevateSkillCheck');
+const { planNextUp } = require('../lib/elevateSkillCheck');
 const { offeredSql, phaseAllowsSql, loadPrerequisiteSlugs } = require('../lib/programPhases');
 
 // The preferred setup plus the Profile address (country, province or state, city,
@@ -373,15 +373,9 @@ async function recomputeAssignmentsForSpecialist() {
   }
 }
 
-// Keeps a learner's next-up topics in line with the prerequisites, so nobody
-// retakes the pre-assessment. As its note says ("Starts once you can do X with
-// help"), a topic waits only on prerequisites the learner couldn't do with help
-// and hasn't finished yet.
-//   - after a certificate: next-up topics start (in training-design order)
-//     until the learner is back to the active-topic limit; only topics offered
-//     this year start
-//   - after the admin adds a prerequisite: a topic not applied to yet waits
-//     as next up (one applied to or being learned keeps going)
+// Keeps a learner's next-up topics in line with the prerequisites (planNextUp
+// decides), after a certificate and after the admin changes Needs first.
+// Returns the slugs of the topics that started.
 async function syncNextUpTopics(beneficiaryId, connection = pool) {
   const [rows] = await connection.query(
     `SELECT us.id, s.slug, lm.title, us.learning_status, us.status_reason, ea.assignment_status,
@@ -397,47 +391,9 @@ async function syncNextUpTopics(beneficiaryId, connection = pool) {
      ORDER BY lm.sort_order, lm.id`,
     [beneficiaryId]
   );
-  const prerequisites = await loadPrerequisiteSlugs(connection);
-  const bySlug = new Map(rows.map((row) => [row.slug, row]));
-  // A need also holds back while it waits on its own needs (the training
-  // design refuses circles, so this ends).
-  const holdsBack = (slug) => {
-    const need = bySlug.get(slug);
-    return Boolean(need) && need.learning_status !== 'completed'
-      && (!(Number(need.level) >= 1.0) || (prerequisites.get(slug) || []).some(holdsBack));
-  };
-  // Topics that wait on a prerequisite: an open one not applied to yet becomes
-  // next up, and a next-up one names what it waits on now (the admin may have
-  // changed its Needs first).
-  for (const row of rows) {
-    const status = row.learning_status || 'active';
-    if (status === 'completed' || (status === 'active' && ['pending', 'assigned'].includes(row.assignment_status))) continue;
-    const waitsFor = (prerequisites.get(row.slug) || []).filter(holdsBack);
-    if (!waitsFor.length) continue;
-    const reason = waitingReason(row.status_reason, waitsFor.map((slug) => bySlug.get(slug).title));
-    if (status === 'next_up' && reason === row.status_reason) continue;
-    await connection.query("UPDATE user_skills SET learning_status = 'next_up', status_reason = ? WHERE id = ?", [reason, row.id]);
-    row.learning_status = 'next_up';
-  }
-  let active = rows.filter((row) => (row.learning_status || 'active') === 'active').length;
-  const promoted = [];
-  for (const row of rows) {
-    if (row.learning_status !== 'next_up' || !Number(row.offered)) continue;
-    if ((prerequisites.get(row.slug) || []).some(holdsBack)) continue;
-    if (active >= ACTIVE_TOPIC_LIMIT) {
-      // Its prerequisites are done; don't keep saying it waits for them.
-      const reason = prerequisitesDoneReason(row.status_reason);
-      if (reason !== (row.status_reason || '')) {
-        await connection.query('UPDATE user_skills SET status_reason = ? WHERE id = ?', [reason, row.id]);
-      }
-      continue;
-    }
-    await connection.query(
-      "UPDATE user_skills SET learning_status = 'active', status_reason = NULL WHERE id = ?",
-      [row.id]
-    );
-    active += 1;
-    promoted.push(row.slug);
+  const { updates, promoted } = planNextUp(rows, await loadPrerequisiteSlugs(connection));
+  for (const { id, status, reason } of updates) {
+    await connection.query('UPDATE user_skills SET learning_status = COALESCE(?, learning_status), status_reason = ? WHERE id = ?', [status, reason, id]);
   }
   return promoted;
 }

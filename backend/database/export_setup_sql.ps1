@@ -45,7 +45,6 @@ $about = @{
   module_skills                = 'Which skill each ELEVATE topic teaches (links learning_modules to skills).'
   module_test_attempts         = "Beneficiaries' pre-test and post-test scores, each with a copy of the questions as they were."
   module_test_questions        = 'The pre-test and post-test questions a specialist writes for a topic.'
-  objective_questions          = 'No longer used: since 2026-12-03 the pre-assessment criteria are on each module (learning_modules.assessment_criteria). Safe to drop.'
   module_prerequisites         = 'Which modules a module needs first (a topic waits as "next up" until the beneficiary can do them).'
   program_goals                = 'The main objectives: the answers to the pre-assessment''s "What is your main objective in joining ELEVATE?" question, managed by the admin; each module lists the ones it''s asked under (learning_modules.goal_tracks), and "Not sure yet" asks about the phase in start_phase (0 = all phases; normal objectives leave it empty).'
   program_phases               = 'The ELEVATE phases: number, name and the year each was created (its modules have learning_modules.phase).'

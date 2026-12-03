@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const { pool } = require('../config/db');
+const { signRefreshToken } = require('../config/jwt');
 const {
   preferredSetupFromRow,
   isComplete,
@@ -359,8 +360,11 @@ async function changeMyPassword(req, res) {
   const matches = typeof currentPassword === 'string' && account.password_hash
     && await bcrypt.compare(currentPassword, account.password_hash);
   if (!matches) return res.status(400).json({ success: false, message: 'Your current password isn’t right.' });
-  await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [await bcrypt.hash(newPassword, 12), req.user.id]);
-  res.json({ success: true, message: 'Password changed. Use the new one next time you log in.' });
+  // Other devices are signed out (see refresh in authController); this one gets a
+  // new sign-in. The time is this server's clock, like the tokens it's compared with.
+  await pool.query('UPDATE users SET password_hash = ?, password_changed_at = FROM_UNIXTIME(?) WHERE id = ?', [await bcrypt.hash(newPassword, 12), Math.floor(Date.now() / 1000), req.user.id]);
+  const refreshToken = signRefreshToken({ id: req.user.id, uuid: req.user.uuid, role: req.user.role });
+  res.json({ success: true, message: 'Password changed. Other devices are signed out.', data: { refreshToken } });
 }
 
 module.exports = {

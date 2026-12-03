@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { publicQuestionnaire, validateSubmission, scoreSubmission, prerequisitesDoneReason, waitingReason } = require('./elevateSkillCheck');
+const { publicQuestionnaire, validateSubmission, scoreSubmission, prerequisitesDoneReason, waitingReason, planNextUp } = require('./elevateSkillCheck');
 
 const goals = [
   { value: 'job', label: 'Get hired', startPhase: null },
@@ -125,4 +125,30 @@ test('a topic that now waits on a prerequisite says so and keeps the module note
   assert.strictEqual(waitingReason('Your specialist will confirm your English level.', ['Basic Computer Operation']), 'Starts once you can do Basic Computer Operation with help. Your specialist will confirm your English level.');
   assert.strictEqual(waitingReason(null, ['A', 'B']), 'Starts once you can do A and B with help.');
   assert.strictEqual(waitingReason('Starts when you finish one of your current topics (up to 4 at a time).', ['A']), 'Starts once you can do A with help.');
+});
+
+// A learner's topic as syncNextUpTopics reads it: next up, not known yet.
+const learnerTopic = (id, slug, extra) => ({ id, slug, title: slug.toUpperCase(), learning_status: 'next_up', status_reason: null, assignment_status: null, offered: 1, level: 0, ...extra });
+
+test('a next-up topic waits while what it needs, or what that needs, is not known yet', () => {
+  const needs = new Map([['b', ['a']], ['c', ['b']]]);
+  // B can be done with help but waits on A, so C waits on B too.
+  const waiting = planNextUp([learnerTopic(1, 'a', { learning_status: 'active' }), learnerTopic(2, 'b', { level: 1 }), learnerTopic(3, 'c')], needs);
+  assert.deepStrictEqual(waiting.promoted, []);
+  assert.deepStrictEqual(waiting.updates.find((update) => update.id === 3), { id: 3, status: 'next_up', reason: 'Starts once you can do B with help.' });
+  // A finished: B starts, and so does C (B can be done with help).
+  assert.deepStrictEqual(planNextUp([learnerTopic(1, 'a', { learning_status: 'completed' }), learnerTopic(2, 'b', { level: 1 }), learnerTopic(3, 'c')], needs).promoted, ['b', 'c']);
+});
+
+test('with no free slot a ready topic only changes its note; a topic applied to keeps going', () => {
+  const needs = new Map([['e', ['a']]]);
+  const busy = [1, 2, 3, 4].map((id) => learnerTopic(id, `t${id}`, { learning_status: 'active' }));
+  const ready = learnerTopic(5, 'e', { status_reason: 'Starts once you can do A with help.' });
+  assert.deepStrictEqual(planNextUp([...busy, learnerTopic(6, 'a', { learning_status: 'completed' }), ready], needs), {
+    updates: [{ id: 5, status: null, reason: 'Starts when you finish one of your current topics (up to 4 at a time).' }],
+    promoted: [],
+  });
+  // The admin adds A to Needs first after the learner applied for E.
+  const applied = learnerTopic(7, 'e', { learning_status: 'active', assignment_status: 'assigned' });
+  assert.deepStrictEqual(planNextUp([learnerTopic(6, 'a', { learning_status: 'active' }), applied], needs).updates, []);
 });

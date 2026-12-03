@@ -129,9 +129,17 @@ async function refresh(req, res) {
     return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
   }
   // A suspended or deleted account stops here instead of staying signed in for days.
-  const [[account]] = await pool.query('SELECT status, role FROM users WHERE id = ?', [decoded.id]);
+  // So does a sign-in from before a password change or reset (both times from this
+  // server's clock, compared in MySQL so the time zone matches).
+  const [[account]] = await pool.query(
+    'SELECT status, role, password_changed_at > FROM_UNIXTIME(?) AS signed_out FROM users WHERE id = ?',
+    [decoded.iat, decoded.id]
+  );
   if (!account || account.status !== 'active') {
     return res.status(401).json({ success: false, message: 'This account can no longer sign in.' });
+  }
+  if (Number(account.signed_out)) {
+    return res.status(401).json({ success: false, message: 'Your password was changed. Please log in again.' });
   }
   const payload = { id: decoded.id, uuid: decoded.uuid, role: account.role };
   const accessToken = signAccessToken(payload);

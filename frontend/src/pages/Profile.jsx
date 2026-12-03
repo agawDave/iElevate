@@ -124,6 +124,8 @@ function ChangePassword() {
     setBusy(true);
     try {
       const response = await axiosClient.put('/users/me/password', { currentPassword: form.current, newPassword: form.next });
+      // The old sign-in stops working after a password change; this device keeps going with the new one.
+      localStorage.setItem('refreshToken', response.data.data.refreshToken);
       setForm(empty);
       setOpen(false);
       setDone(response.data.message);

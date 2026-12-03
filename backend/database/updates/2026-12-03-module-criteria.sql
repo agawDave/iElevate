@@ -23,8 +23,10 @@ UPDATE `learning_modules` SET `goal_tracks` = '["business"]', `assessment_criter
 UPDATE `learning_modules` SET `goal_tracks` = '["business"]', `assessment_criteria` = '[{"prompt":"Set up a Facebook page or business account for a product","weight":2,"criteria":null},{"prompt":"Make social media posts that promote a product","weight":3,"criteria":null},{"prompt":"Design a simple graphic in Canva","weight":2,"criteria":null},{"prompt":"Write a caption that gets people to buy, message or share","weight":2,"criteria":null},{"prompt":"Read your page insights: reach, likes and messages","weight":1,"criteria":null}]' WHERE `slug` = 'elevate-core-digital-marketing';
 UPDATE `learning_modules` SET `goal_tracks` = '["business"]', `assessment_criteria` = '[{"prompt":"Write a simple business plan for selling online","weight":3,"criteria":null},{"prompt":"Set prices that cover your costs and make a profit","weight":2,"criteria":null},{"prompt":"Sell on an online marketplace such as Shopee, Lazada or Facebook Marketplace","weight":2,"criteria":null},{"prompt":"Accept online payments and arrange deliveries","weight":2,"criteria":null},{"prompt":"Keep simple records of sales and expenses","weight":2,"criteria":null}]' WHERE `slug` = 'elevate-digital-business';
 
--- No longer used by the code. Optional clean-up; leave out any line whose column or table
--- the database does not have:
+-- No longer used by the code. Optional clean-up, only once the live backend runs this
+-- version (older code still reads them); leave out any line whose column or table the
+-- database does not have:
 -- ALTER TABLE `learning_modules` DROP COLUMN `task`;
 -- ALTER TABLE `learning_modules` DROP COLUMN `task_criteria`;
 -- DROP TABLE `objective_questions`;
+-- ALTER TABLE `program_phases` DROP COLUMN `main_objective`, DROP COLUMN `specific_objectives`;

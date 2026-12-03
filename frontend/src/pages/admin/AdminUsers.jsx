@@ -78,7 +78,7 @@ export default function AdminUsers() {
 
   async function purgeAccount(account) {
     const what = account.user_type === 'specialist'
-      ? 'their modules and materials, chats, sessions, and the test results of their learners. Their learners go back to choosing a specialist; certificates they issued stay with the beneficiaries.'
+      ? 'their modules and materials, chats, sessions, and their learners’ test results and activity answers. Their learners go back to choosing a specialist; certificates they issued stay with the beneficiaries.'
       : 'their pre-assessment, topics, chats, sessions, test results, certificates, portfolio and uploaded files.';
     if (!await confirm({
       title: `Delete ${account.full_name} permanently?`,
