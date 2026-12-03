@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 
 // Log in and Sign up (/login and /signup): a small frosted-glass card that slides
@@ -125,30 +126,43 @@ function LoginForm() {
   );
 }
 
-const ROLES = [
-  { value: 'specialist', label: 'Specialist', desc: 'Teach topics · Create modules' },
-  { value: 'beneficiary', label: 'Beneficiary', desc: 'Pre-assessment · Learn with a specialist' },
-];
-
+// Beneficiaries sign up here on their own. Specialists sign up only with an
+// invite link from the project leader (/signup?invite=…), which fills in their
+// email and makes them a specialist.
 function SignupForm() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get('invite') || '';
+  const [invite, setInvite] = useState(inviteToken ? { loading: true } : null);
   const [form, setForm] = useState({
     fullName: '',
     email: '',
     password: '',
     schoolOrOrg: '',
-    userType: 'specialist',
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    axiosClient.get(`/auth/invite/${encodeURIComponent(inviteToken)}`)
+      .then((response) => {
+        const data = response.data.data;
+        setInvite(data);
+        setForm((previous) => ({ ...previous, email: data.email, fullName: previous.fullName || data.fullName }));
+      })
+      .catch((requestError) => setInvite({ error: requestError.response?.data?.message || 'This invite link doesn’t work.' }));
+  }, [inviteToken]);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      await register(form);
+      await register(invite?.email
+        ? { ...form, userType: 'specialist', inviteToken }
+        : { ...form, userType: 'beneficiary' });
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
@@ -159,33 +173,21 @@ function SignupForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <p className="mb-1.5 text-sm font-medium text-white">I want to join as a</p>
-        <div className="grid grid-cols-2 gap-3">
-          {ROLES.map((r) => {
-            const selected = form.userType === r.value;
-            return (
-              <button
-                key={r.value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setForm({ ...form, userType: r.value })}
-                // Selected: white with navy text (orange stays for the main button).
-                className={`relative rounded-xl border px-3 py-2.5 text-left transition ${
-                  selected ? 'border-white bg-white text-brand-700' : 'border-white/30 bg-white/10 text-white hover:bg-white/20'
-                }`}
-              >
-                {selected && (
-                  <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden="true">
-                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m2.5 6.2 2.2 2.2 4.8-4.8" /></svg>
-                  </span>
-                )}
-                <p className="pr-4 text-sm font-semibold">{r.label}</p>
-                <p className={`mt-0.5 text-xs ${selected ? 'text-brand-600' : 'text-white/80'}`}>{r.desc}</p>
-              </button>
-            );
-          })}
-        </div>
+      <div className="rounded-xl border border-white/30 bg-white/10 px-3 py-2.5 text-white">
+        {invite?.loading && <p className="text-sm">Checking your invite…</p>}
+        {invite?.error && <p role="alert" className="text-sm">{invite.error} You can still sign up below as a beneficiary.</p>}
+        {invite?.email && (
+          <>
+            <p className="text-sm font-semibold">You’re invited to join as a specialist{invite.roleLabel ? ` (${invite.roleLabel})` : ''}</p>
+            <p className="mt-0.5 text-xs text-white/80">Teach topics · Create modules</p>
+          </>
+        )}
+        {!invite && (
+          <>
+            <p className="text-sm font-semibold">Join as a beneficiary</p>
+            <p className="mt-0.5 text-xs text-white/80">Pre-assessment · Learn with a specialist. Specialists join with an invite link from the project leader.</p>
+          </>
+        )}
       </div>
 
       <Field
@@ -215,6 +217,7 @@ function SignupForm() {
         placeholder="you@example.com"
         value={form.email}
         onChange={(e) => setForm({ ...form, email: e.target.value })}
+        readOnly={Boolean(invite?.email)}
         required
       />
       <Field

@@ -32,6 +32,7 @@ CREATE TABLE `users` (
   `mobile_number` varchar(20) DEFAULT NULL,
   `role` enum('user','admin','moderator') NOT NULL DEFAULT 'user',
   `user_type` enum('specialist','beneficiary') NOT NULL DEFAULT 'beneficiary',
+  `specialist_role` enum('lead_trainer','trainer','facilitator','resource_speaker') DEFAULT NULL,
   `status` enum('active','suspended','deleted') NOT NULL DEFAULT 'active',
   `deleted_email` varchar(190) DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,

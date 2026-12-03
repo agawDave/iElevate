@@ -249,6 +249,7 @@ async function listSpecialists(req, res) {
   const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM users u WHERE ${whereSql}`, params);
   const [rows] = await pool.query(
     `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.city, u.province, u.created_at, u.last_login_at,
+            u.specialist_role, u.mobile_number, u.sex,
             (SELECT GROUP_CONCAT(lm.title ORDER BY lm.sort_order SEPARATOR ', ')
              FROM user_skills us
              JOIN module_skills ms ON ms.skill_id = us.skill_id AND ms.is_primary = 1
@@ -285,7 +286,7 @@ async function listSpecialists(req, res) {
 
 async function getSpecialist(req, res) {
   const [users] = await pool.query(
-    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.mobile_number, u.school_or_org,
+    `SELECT u.id, u.full_name, COALESCE(u.deleted_email, u.email) AS email, u.avatar_url, u.status, u.sex, u.mobile_number, u.school_or_org, u.specialist_role,
             u.country, u.province, u.city, c.barangay, c.learning_modes, c.availability,
             u.created_at, u.last_login_at
      FROM users u

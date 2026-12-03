@@ -3,24 +3,56 @@ const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../config/db');
 const { signAccessToken, signRefreshToken, verifyRefreshToken } = require('../config/jwt');
 const { logActivity } = require('../lib/activityLog');
+const { findInvite } = require('./specialistAccountController');
 
+// Beneficiaries sign up on their own. Specialists sign up only with an invite
+// link from the admin (project leader), for the email on the invite; or the
+// admin creates their account (specialistAccountController).
 async function register(req, res) {
-  const { fullName, email, password, schoolOrOrg, userType } = req.body;
-  const resolvedUserType = ['specialist', 'beneficiary'].includes(userType) ? userType : 'beneficiary';
-
-  const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [email]);
-  if (existing.length > 0) {
-    return res.status(409).json({ success: false, message: 'Email already registered' });
+  const { fullName, password, schoolOrOrg, userType, inviteToken } = req.body;
+  const email = String(req.body.email).trim().toLowerCase();
+  if (userType === 'specialist' && !inviteToken) {
+    return res.status(403).json({ success: false, message: 'Specialists join with an invite link from the project leader. Ask them for one.' });
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
   const uuid = uuidv4();
-
-  const [result] = await pool.query(
-    `INSERT INTO users (uuid, full_name, email, password_hash, school_or_org, user_type, oauth_provider)
-     VALUES (?, ?, ?, ?, ?, ?, 'local')`,
-    [uuid, fullName, email, passwordHash, schoolOrOrg || null, resolvedUserType]
-  );
+  const connection = await pool.getConnection();
+  let result;
+  let resolvedUserType = 'beneficiary';
+  try {
+    await connection.beginTransaction();
+    let invite = null;
+    if (inviteToken) {
+      invite = await findInvite(inviteToken, connection);
+      if (!invite) {
+        await connection.rollback();
+        return res.status(410).json({ success: false, message: 'This invite link has expired, was already used, or was cancelled. Ask the project leader for a new one.' });
+      }
+      if (invite.email !== email) {
+        await connection.rollback();
+        return res.status(400).json({ success: false, message: `This invite is for ${invite.email}. Sign up with that email address.` });
+      }
+      resolvedUserType = 'specialist';
+    }
+    const [existing] = await connection.query('SELECT id FROM users WHERE email = ? OR deleted_email = ?', [email, email]);
+    if (existing.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({ success: false, message: 'Email already registered' });
+    }
+    [result] = await connection.query(
+      `INSERT INTO users (uuid, full_name, email, password_hash, school_or_org, user_type, specialist_role, oauth_provider)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'local')`,
+      [uuid, fullName, email, passwordHash, schoolOrOrg || null, resolvedUserType, invite?.specialist_role || null]
+    );
+    if (invite) await connection.query('UPDATE specialist_invites SET used_at = NOW(), used_by = ? WHERE id = ?', [result.insertId, invite.id]);
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 
   const tokenPayload = { id: result.insertId, uuid, role: 'user' };
   const accessToken = signAccessToken(tokenPayload);

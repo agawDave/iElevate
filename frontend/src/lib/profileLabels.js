@@ -47,3 +47,12 @@ export const BAND_STYLES = {
 export const DEVICE_LABELS ={ computer: 'Own computer or laptop', smartphone: 'Smartphone only', none: 'No device' };
 
 export const INTERNET_LABELS = { stable: 'Stable internet at home', slow: 'Slow or unreliable internet', none: 'No internet at home' };
+
+// A specialist's role in ELEVATE (users.specialist_role), set by the admin.
+export const SPECIALIST_ROLE_OPTIONS = [
+  { value: 'lead_trainer', label: 'Lead Trainer' },
+  { value: 'trainer', label: 'Trainer' },
+  { value: 'facilitator', label: 'Facilitator' },
+  { value: 'resource_speaker', label: 'Resource Speaker' },
+];
+export const SPECIALIST_ROLE_LABELS = Object.fromEntries(SPECIALIST_ROLE_OPTIONS.map((option) => [option.value, option.label]));

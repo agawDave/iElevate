@@ -16,7 +16,7 @@ const ACTIONS = [
   'activity_created', 'activity_answered', 'answer_reviewed', 'module_test',
   'certificate_issued', 'topic_reopened', 'portfolio_added', 'recommendation_requested', 'recommendation_written',
   'module_submitted', 'module_approved', 'module_changes_requested',
-  'training_design',
+  'training_design', 'specialist_account',
 ];
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_SPAN_DAYS = 3 * 366;

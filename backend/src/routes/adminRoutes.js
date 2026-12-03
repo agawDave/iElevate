@@ -21,6 +21,9 @@ const { beneficiaryPortfolio } = require('../controllers/portfolioController');
 const { adminOverview } = require('../controllers/adminOverviewController');
 const { openAdminChat } = require('../controllers/messageController');
 const {
+  createSpecialist, updateSpecialist, listInvites, createInvite, revokeInvite,
+} = require('../controllers/specialistAccountController');
+const {
   getTrainingDesign,
   addPhase,
   updatePhase,
@@ -50,7 +53,13 @@ router.get('/beneficiaries', listBeneficiaries);
 router.get('/beneficiaries/:id', getBeneficiary);
 router.get('/beneficiaries/:id/portfolio', beneficiaryPortfolio);
 router.get('/specialists', listSpecialists);
+// Specialists join by the admin's invite link, or the admin creates their account.
+router.post('/specialists', createSpecialist);
+router.get('/specialist-invites', listInvites);
+router.post('/specialist-invites', createInvite);
+router.delete('/specialist-invites/:id', revokeInvite);
 router.get('/specialists/:id', getSpecialist);
+router.patch('/specialists/:id', updateSpecialist);
 router.get('/users', listUsers);
 router.patch('/users/:userId/status', updateUserStatus);
 router.delete('/users/:userId', deleteUser);

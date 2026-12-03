@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const { register, login, refresh } = require('../controllers/authController');
+const { getInvite } = require('../controllers/specialistAccountController');
 const validate = require('../middleware/validate');
 
 const router = express.Router();
@@ -42,6 +43,8 @@ router.post(
 );
 
 router.post('/refresh', refresh);
+// What the sign-up page shows for a specialist's invite link.
+router.get('/invite/:token', getInvite);
 
 // OAuth (Google) routes are mounted separately via passport in server.js
 
