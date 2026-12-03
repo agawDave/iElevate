@@ -553,7 +553,6 @@ export default function Sessions() {
             {!onlineOnly && (
               <>
                 <HeaderStat value={upcoming.length} label="Upcoming" />
-                <HeaderStat value={needsAnswer.length} label="Need your answer" alert={needsAnswer.length > 0} />
                 {!isSpecialist && <HeaderStat value={openToJoin.length} label="New from your specialists" alert={openToJoin.length > 0} />}
                 <HeaderStat value={held} label="Face-to-face held" />
               </>
