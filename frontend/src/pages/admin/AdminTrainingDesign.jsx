@@ -14,9 +14,11 @@ import { useConfirm } from '../../context/ConfirmContext';
 // make their own module for it. The pre-assessment asks the questions written
 // under each main objective ("goals" in the code), each checking a module.
 
+// What each answer means, [never, with help, on my own]: none written yet.
+// (Defined before EMPTY_MODULE, which uses it.)
+const NO_CRITERIA = ['', '', ''];
 const EMPTY_MODULE = { title: '', hours: 8, description: '', competencies: '', topics: '', task: '', taskCriteria: NO_CRITERIA, needs: [], usesComputer: false, foundation: false, note: '' };
 const MAX_QUESTIONS = 40;
-const NO_CRITERIA = ['', '', ''];
 // How much a question counts toward its module's score (weighted average).
 const WEIGHTS = [
   { value: 1, label: '1 · Normal' },
