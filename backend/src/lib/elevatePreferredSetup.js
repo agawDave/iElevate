@@ -146,11 +146,14 @@ function joinWords(words) {
 }
 
 // ["mon-morning", "wed-morning", "sat-afternoon"] -> "Mon and Wed mornings, Sat afternoon"
+// All seven days of a block read "every morning"; all 21 slots "every day, all day".
 function describeSlots(slots) {
+  if (AVAILABILITY_SLOTS.every((slot) => slots.includes(slot))) return 'every day, all day';
   return TIME_BLOCKS
     .map((time) => {
       const days = DAYS.filter((day) => slots.includes(`${day}-${time}`)).map((day) => DAY_LABELS[day]);
       if (!days.length) return null;
+      if (days.length === DAYS.length) return `every ${time}`;
       return `${joinWords(days)} ${time}${days.length > 1 ? 's' : ''}`;
     })
     .filter(Boolean)
