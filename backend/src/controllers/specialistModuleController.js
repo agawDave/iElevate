@@ -1,6 +1,7 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
+const { phaseAllowsSql } = require('../lib/programPhases');
 
 // Specialists create their own module for each ELEVATE topic they teach; the
 // admin approves it before beneficiaries can apply to them for that topic.
@@ -18,13 +19,14 @@ function notify(app, userId, payload) {
   if (io && userId) io.to(`user:${userId}`).emit('notification:new', payload);
 }
 
-// The specialist has the topic in their teaching plan.
+// The specialist has the topic in their teaching plan, and may teach its phase
+// (assigned to it, or the phase is open to every specialist).
 async function teachesTopic(specialistId, topicId) {
   const [rows] = await pool.query(
     `SELECT 1 FROM module_skills ms
      JOIN user_skills us ON us.skill_id = ms.skill_id AND us.relation_type = 'teaches' AND us.user_id = ?
      JOIN learning_modules lm ON lm.id = ms.module_id AND lm.is_elevate_program = 1 AND lm.approval_status = 'approved'
-     WHERE ms.module_id = ? AND ms.is_primary = 1
+     WHERE ms.module_id = ? AND ms.is_primary = 1 AND ${phaseAllowsSql('lm', Number(specialistId))}
      LIMIT 1`,
     [specialistId, topicId]
   );
@@ -413,6 +415,7 @@ async function listTopicSpecialists(req, res) {
          JOIN user_skills us ON us.skill_id = ms.skill_id AND us.relation_type = 'teaches' AND us.user_id = u.id
          WHERE ms.module_id = ? AND ms.is_primary = 1
        )
+       AND EXISTS (SELECT 1 FROM learning_modules lm WHERE lm.id = ${Number(topicId)} AND ${phaseAllowsSql('lm', 'u.id')})
      ORDER BY u.full_name`,
     [topicId, topicId, topicId, topicId, topicId]
   );

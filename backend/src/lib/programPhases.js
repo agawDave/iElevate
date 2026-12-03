@@ -22,6 +22,24 @@ function offeredOrInUseSql(alias) {
   return `(${offeredSql(alias)} OR EXISTS (SELECT 1 FROM elevate_module_assignments in_use WHERE in_use.module_id = ${alias}.id))`;
 }
 
+// SQL condition: the specialist may teach the learning_modules row `alias`. A
+// phase the admin assigned specialists to (phase_specialists) is taught only by
+// them; a phase without any is open to every specialist. `specialist` is the
+// specialist's id (a number) or an SQL column such as 'u.id'.
+function phaseAllowsSql(alias, specialist) {
+  const who = typeof specialist === 'number' ? String(Math.trunc(specialist)) : specialist;
+  return `(NOT EXISTS (SELECT 1 FROM phase_specialists any_ps WHERE ${alias}.phase = CONCAT('ELEVATE Phase ', any_ps.phase_number))
+    OR EXISTS (SELECT 1 FROM phase_specialists my_ps WHERE ${alias}.phase = CONCAT('ELEVATE Phase ', my_ps.phase_number) AND my_ps.specialist_id = ${who}))`;
+}
+
+// The specialists assigned to each phase: Map phase number -> [specialist id].
+async function loadPhaseSpecialists(connection = pool) {
+  const [rows] = await connection.query('SELECT phase_number, specialist_id FROM phase_specialists ORDER BY phase_number, specialist_id');
+  const byPhase = new Map();
+  rows.forEach((row) => byPhase.set(Number(row.phase_number), [...(byPhase.get(Number(row.phase_number)) || []), Number(row.specialist_id)]));
+  return byPhase;
+}
+
 function parseGoals(value) {
   try {
     const parsed = JSON.parse(value || '[]');
@@ -122,4 +140,4 @@ async function loadPrerequisiteSlugs(connection = pool) {
   return bySlug;
 }
 
-module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadObjectiveQuestions, loadPrerequisiteSlugs };
+module.exports = { phaseLabel, phaseNumber, offeredSql, offeredOrInUseSql, phaseAllowsSql, loadPhaseSpecialists, parseGoals, loadPhases, loadGoals, loadProgramTopics, loadObjectiveQuestions, loadPrerequisiteSlugs };

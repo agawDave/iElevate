@@ -4,7 +4,7 @@ const {
   recomputeAssignmentsForSpecialist,
 } = require('../services/elevateAssignmentService');
 const { PROFICIENCY_LEVELS, LEARNER_LEVELS, parseList } = require('../lib/elevateTeachingFit');
-const { offeredSql, loadPhases } = require('../lib/programPhases');
+const { offeredSql, phaseAllowsSql, loadPhases, loadPhaseSpecialists } = require('../lib/programPhases');
 
 async function searchSkills(req, res) {
   const q = (req.query.q || '').trim();
@@ -22,7 +22,8 @@ async function searchSkills(req, res) {
 }
 
 // ELEVATE training-design topics: one approved module and one skill each.
-async function findElevateTopics(connection = pool) {
+// With { specialistId }, only the topics of phases that specialist may teach.
+async function findElevateTopics(connection = pool, { specialistId = null } = {}) {
   const [rows] = await connection.query(
     `SELECT s.id AS skill_id, s.name AS skill_name, lm.id AS module_id, lm.slug, lm.title,
             lm.phase, lm.hours, lm.description
@@ -30,9 +31,15 @@ async function findElevateTopics(connection = pool) {
      JOIN module_skills ms ON ms.module_id = lm.id AND ms.is_primary = 1
      JOIN skills s ON s.id = ms.skill_id AND s.is_approved = 1
      WHERE lm.is_elevate_program = 1 AND lm.approval_status = 'approved' AND ${offeredSql('lm')}
+       ${specialistId ? `AND ${phaseAllowsSql('lm', Number(specialistId))}` : ''}
      ORDER BY lm.sort_order, lm.id`
   );
   return rows;
+}
+
+async function isSpecialist(userId) {
+  const [[user]] = await pool.query("SELECT user_type, role FROM users WHERE id = ? AND status = 'active'", [userId]);
+  return user?.user_type === 'specialist' && !['admin', 'moderator'].includes(user.role);
 }
 
 function parseSkillIdList(skillIds) {
@@ -46,11 +53,16 @@ function parseSkillIdList(skillIds) {
 }
 
 async function listElevateTopics(req, res) {
-  const [topics, phases] = await Promise.all([findElevateTopics(), loadPhases(pool, { ongoingOnly: true })]);
+  // A specialist sees only the phases they may teach (assigned to them, or open to every specialist).
+  const specialistId = await isSpecialist(req.user.id) ? Number(req.user.id) : null;
+  const [topics, phases, assigned] = await Promise.all([
+    findElevateTopics(pool, { specialistId }), loadPhases(pool, { ongoingOnly: true }), loadPhaseSpecialists(),
+  ]);
+  const allowed = (phase) => !specialistId || !assigned.get(phase.number)?.length || assigned.get(phase.number).includes(specialistId);
   res.json({
     success: true,
     // Every ongoing phase, including new ones without modules yet, for the phase dropdown.
-    phases,
+    phases: phases.filter(allowed),
     data: topics.map((topic) => ({
       skillId: topic.skill_id,
       moduleId: topic.module_id,
@@ -254,9 +266,9 @@ async function replaceTeachingTopics(req, res) {
     return res.status(403).json({ success: false, message: 'Only specialists can register teaching topics' });
   }
 
-  const topicSkillIds = [...new Set((await findElevateTopics()).map((topic) => Number(topic.skill_id)))];
+  const topicSkillIds = [...new Set((await findElevateTopics(pool, { specialistId: Number(req.user.id) })).map((topic) => Number(topic.skill_id)))];
   if (normalizedSkillIds.some((skillId) => !topicSkillIds.includes(skillId))) {
-    return res.status(400).json({ success: false, message: 'Choose topics from the ELEVATE training design' });
+    return res.status(400).json({ success: false, message: 'Choose topics from the phases you are assigned to in the ELEVATE training design' });
   }
 
   const connection = await pool.getConnection();

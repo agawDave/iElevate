@@ -5,7 +5,7 @@ const {
 } = require('../lib/elevatePreferredSetup');
 const { evaluateTeachingFit, describeTeachingWaiting } = require('../lib/elevateTeachingFit');
 const { ACTIVE_TOPIC_LIMIT } = require('../lib/elevateSkillCheck');
-const { offeredSql, loadPrerequisiteSlugs } = require('../lib/programPhases');
+const { offeredSql, phaseAllowsSql, loadPrerequisiteSlugs } = require('../lib/programPhases');
 
 // The preferred setup plus the Profile address (country, province or state, city,
 // barangay), which is where both learners and specialists say where they are.
@@ -68,7 +68,9 @@ async function loadMatchingContext(connection, learnerId) {
          AND specialist.user_type = 'specialist' AND specialist.status = 'active'
        JOIN specialist_modules sm ON sm.topic_id = ms.module_id AND sm.specialist_id = specialist.id
          AND sm.status = 'approved'
-       WHERE ms.module_id IN (?) AND ms.is_primary = 1`,
+       JOIN learning_modules candidate_lm ON candidate_lm.id = ms.module_id
+       WHERE ms.module_id IN (?) AND ms.is_primary = 1
+         AND ${phaseAllowsSql('candidate_lm', 'specialist.id')}`,
       [moduleIds]
     )
     : [[]];

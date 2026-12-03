@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, loadPhases, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
+const { phaseLabel, phaseNumber, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
@@ -89,9 +89,11 @@ function readPhase(body) {
     .map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : '')).filter(Boolean);
   if (specifics.length > MAX.specifics) return { error: `A phase can have up to ${MAX.specifics} specific objectives.` };
   if (specifics.some((item) => item.length > MAX.specific)) return { error: `Keep each specific objective under ${MAX.specific} characters.` };
+  const specialistIds = Array.isArray(input.specialistIds) ? [...new Set(input.specialistIds.map(Number))] : null;
+  if (specialistIds?.some((id) => !Number.isInteger(id) || id < 1)) return { error: 'Choose the specialists from the list.' };
   return {
     value: {
-      name, status, hours, periodStart: start.value, periodEnd: end.value, year: start.year ?? null,
+      specialistIds, name, status, hours, periodStart: start.value, periodEnd: end.value, year: start.year ?? null,
       mainObjective: mainObjective || null, specificObjectives: specifics.length ? JSON.stringify(specifics) : null,
     },
   };
@@ -99,10 +101,37 @@ function readPhase(body) {
 const PHASE_COLUMNS = 'name = ?, status = ?, hours = ?, period_start = ?, period_end = ?, main_objective = ?, specific_objectives = ?';
 const phaseValues = (p) => [p.name, p.status, p.hours, p.periodStart, p.periodEnd, p.mainObjective, p.specificObjectives];
 
+// The specialists assigned to the phase (null leaves them as they are). Only
+// they teach it; none means every specialist may.
+async function setPhaseSpecialists(connection, number, specialistIds, adminId) {
+  if (specialistIds === null) return { changed: false };
+  if (specialistIds.length) {
+    const [found] = await connection.query(
+      `SELECT id FROM users WHERE id IN (?) AND user_type = 'specialist' AND status = 'active' AND role NOT IN ('admin', 'moderator')`,
+      [specialistIds]
+    );
+    if (found.length !== specialistIds.length) return { refuse: 400, message: 'One of the specialists is no longer active. Reload the page and choose again.' };
+  }
+  const [current] = await connection.query('SELECT specialist_id FROM phase_specialists WHERE phase_number = ?', [number]);
+  const key = (ids) => [...ids].sort((a, b) => a - b).join(',');
+  const before = key(current.map((row) => Number(row.specialist_id)));
+  await connection.query('DELETE FROM phase_specialists WHERE phase_number = ? AND specialist_id NOT IN (?)', [number, specialistIds.length ? specialistIds : [0]]);
+  for (const id of specialistIds) {
+    await connection.query('INSERT IGNORE INTO phase_specialists (phase_number, specialist_id, assigned_by) VALUES (?, ?, ?)', [number, id, adminId]);
+  }
+  return { changed: before !== key(specialistIds), count: specialistIds.length };
+}
+
 // ------------------------------------------------------------------ reading
 
 async function getTrainingDesign(req, res) {
-  const [phases, goals, questions] = await Promise.all([loadPhases(), loadGoals(), loadObjectiveQuestions()]);
+  const [phases, goals, questions, assigned] = await Promise.all([loadPhases(), loadGoals(), loadObjectiveQuestions(), loadPhaseSpecialists()]);
+  // Every active specialist, for assigning them to phases.
+  const [specialistRows] = await pool.query(
+    `SELECT id, full_name, email FROM users
+     WHERE user_type = 'specialist' AND status = 'active' AND role NOT IN ('admin', 'moderator')
+     ORDER BY full_name`
+  );
   // The main objectives each module is asked under (from their questions).
   const objectivesOf = (moduleId) => goals.filter((goal) => (questions.get(goal.value) || []).some((question) => question.moduleId === moduleId)).map((goal) => goal.value);
   const [moduleRows] = await pool.query(
@@ -135,7 +164,12 @@ async function getTrainingDesign(req, res) {
     data: {
       // Each main objective with its pre-assessment questions ({ id, moduleId, prompt }).
       goals: goals.map((goal) => ({ ...goal, questions: questions.get(goal.value) || [] })),
-      phases: phases.map((phase) => ({ ...phase, modules: modules.filter((module) => module.phase === phase.number) })),
+      phases: phases.map((phase) => ({
+        ...phase,
+        specialistIds: assigned.get(phase.number) || [],
+        modules: modules.filter((module) => module.phase === phase.number),
+      })),
+      specialists: specialistRows.map((row) => ({ id: Number(row.id), name: row.full_name, email: row.email })),
     },
   });
 }
@@ -168,6 +202,8 @@ async function addPhase(req, res) {
       [number, phase.year, req.user.id, ...phaseValues(phase)]
     );
     await phaseCategory(connection, number, name);
+    const specialists = await setPhaseSpecialists(connection, number, phase.specialistIds || [], req.user.id);
+    if (specialists.refuse) return specialists;
     return { number };
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
@@ -190,16 +226,18 @@ async function updatePhase(req, res) {
       [phase.year, ...phaseValues(phase), number]
     );
     await phaseCategory(connection, number, name);
-    return { statusChanged: current.status !== phase.status };
+    const specialists = await setPhaseSpecialists(connection, number, phase.specialistIds, req.user.id);
+    if (specialists.refuse) return specialists;
+    return { statusChanged: current.status !== phase.status, specialistsChanged: specialists.changed, specialistCount: specialists.count };
   });
   if (result.refuse) return res.status(result.refuse).json({ success: false, message: result.message });
   await logActivity({
     userId: req.user.id,
     action: 'training_design',
-    details: `Edited Phase ${number} · ${name}${result.statusChanged ? ` (now ${phase.status})` : ''}`,
+    details: `Edited Phase ${number} · ${name}${result.statusChanged ? ` (now ${phase.status})` : ''}${result.specialistsChanged ? ` · ${result.specialistCount ? plural(result.specialistCount, 'specialist', 'specialists') : 'open to every specialist'}` : ''}`,
   });
-  // Ongoing or completed changes what's offered.
-  if (result.statusChanged) rematchEveryone();
+  // Ongoing or completed, and who teaches it, change what's offered and who's matched.
+  if (result.statusChanged || result.specialistsChanged) rematchEveryone();
   res.json({
     success: true,
     message: result.statusChanged

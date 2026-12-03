@@ -45,7 +45,7 @@ function ModuleRow({ module, goalLabels, onEdit, onMove, first, last }) {
   );
 }
 
-function PhaseCard({ phase, modules = phase.modules, goalLabels, searching = false, open, onToggle, onAddModule, onEditModule, onMove, onEditPhase, onDeletePhase }) {
+function PhaseCard({ phase, modules = phase.modules, specialistNames = new Map(), goalLabels, searching = false, open, onToggle, onAddModule, onEditModule, onMove, onEditPhase, onDeletePhase }) {
   const visible = phase.modules.filter((module) => !module.hidden);
   const moduleHours = visible.reduce((sum, module) => sum + module.hours, 0);
   const period = periodText(phase.periodStart, phase.periodEnd);
@@ -73,6 +73,12 @@ function PhaseCard({ phase, modules = phase.modules, goalLabels, searching = fal
       {open && (
         <div className="border-t border-stone-100 px-5 pb-5">
           {completed && <p className="mt-4 rounded-lg bg-stone-100 px-3 py-2 text-sm text-slate-600">Completed: beneficiaries and specialists don&apos;t see this phase or its modules. Anyone still learning one keeps their progress. Edit the phase to make it ongoing again.</p>}
+          <p className="mt-4 text-sm text-slate-600">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Specialists: </span>
+            {phase.specialistIds?.length
+              ? phase.specialistIds.map((id) => specialistNames.get(id) || 'Former specialist').join(', ')
+              : 'Open to every specialist'}
+          </p>
           {(phase.mainObjective || phase.specificObjectives?.length > 0) && (
             <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               {phase.mainObjective && (
@@ -262,7 +268,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
 
 // Add a phase (it gets the next number) or edit one: title, status, hours,
 // inclusive period, main objective and specific objectives.
-function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
+function PhaseDialog({ phase, nextNumber, specialists = [], onClose, onSaved }) {
   const thisYear = new Date().getFullYear();
   const [form, setForm] = useState(() => ({
     name: phase?.name || '',
@@ -272,7 +278,9 @@ function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
     periodEnd: phase ? (phase.periodEnd || '') : `${thisYear}-12`,
     mainObjective: phase?.mainObjective || '',
     specificObjectives: phase?.specificObjectives?.length ? phase.specificObjectives : [''],
+    specialistIds: phase?.specialistIds || [],
   }));
+  const [specialistQuery, setSpecialistQuery] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const number = phase ? phase.number : nextNumber;
@@ -353,6 +361,35 @@ function PhaseDialog({ phase, nextNumber, onClose, onSaved }) {
           {form.specificObjectives.length < 15 && (
             <button type="button" onClick={() => update({ specificObjectives: [...form.specificObjectives, ''] })} className="mt-2 text-sm font-semibold text-brand-600 hover:underline">+ Add a specific objective</button>
           )}
+        </fieldset>
+        <fieldset>
+          <legend className="text-sm font-medium text-slate-700">Assign specialists</legend>
+          <p className="text-xs text-slate-500">
+            {form.specialistIds.length
+              ? `Only these ${plural(form.specialistIds.length, 'specialist', 'specialists')} can pick this phase's modules and be matched with its beneficiaries.`
+              : 'No one assigned: every specialist can pick this phase’s modules. Assign some to keep the phase to them.'}
+          </p>
+          {specialists.length > 6 && (
+            <input value={specialistQuery} onChange={(event) => setSpecialistQuery(event.target.value)} placeholder="Find a specialist…" aria-label="Find a specialist" className={input} />
+          )}
+          <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-stone-200 p-2">
+            {!specialists.length && <li className="px-1 text-sm text-slate-500">No active specialists yet.</li>}
+            {specialists
+              .filter((person) => form.specialistIds.includes(person.id) || `${person.name} ${person.email}`.toLowerCase().includes(specialistQuery.toLowerCase()))
+              .map((person) => (
+                <li key={person.id}>
+                  <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-stone-50">
+                    <input
+                      type="checkbox"
+                      checked={form.specialistIds.includes(person.id)}
+                      onChange={() => update({ specialistIds: form.specialistIds.includes(person.id) ? form.specialistIds.filter((id) => id !== person.id) : [...form.specialistIds, person.id] })}
+                      className="h-4 w-4 rounded border-stone-300 text-brand-600"
+                    />
+                    <span className="min-w-0 truncate"><span className="font-medium text-slate-800">{person.name}</span> <span className="text-xs text-slate-500">{person.email}</span></span>
+                  </label>
+                </li>
+              ))}
+          </ul>
         </fieldset>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex gap-2 border-t border-stone-100 pt-4">
@@ -618,6 +655,8 @@ export default function AdminTrainingDesign() {
   const phases = data?.phases || [];
   const goals = data?.goals || [];
   const goalLabels = new Map(goals.map((goal) => [goal.value, goal.label]));
+  const specialists = data?.specialists || [];
+  const specialistNames = new Map(specialists.map((person) => [person.id, person.name]));
   const allModules = phases.flatMap((phase) => phase.modules);
   const panelModule = panel?.moduleId ? allModules.find((module) => module.id === panel.moduleId) : null;
   const nextNumber = (phases.length ? Math.max(...phases.map((phase) => phase.number)) : 0) + 1;
@@ -652,6 +691,7 @@ export default function AdminTrainingDesign() {
             key={phase.number}
             phase={phase}
             modules={modules}
+            specialistNames={specialistNames}
             goalLabels={goalLabels}
             searching={modules.length < phase.modules.length}
             open={Boolean(words || openPhases?.has(phase.number))}
@@ -689,7 +729,7 @@ export default function AdminTrainingDesign() {
           onSaved={saved}
         />
       )}
-      {phaseDialog && <PhaseDialog phase={phaseDialog.phase} nextNumber={nextNumber} onClose={() => setPhaseDialog(null)} onSaved={saved} />}
+      {phaseDialog && <PhaseDialog phase={phaseDialog.phase} nextNumber={nextNumber} specialists={specialists} onClose={() => setPhaseDialog(null)} onSaved={saved} />}
     </>
   );
 }
