@@ -1,6 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
-const { phaseLabel, phaseNumber, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
+const { phaseLabel, phaseNumber, parseGoals, loadPhases, loadPhaseSpecialists, loadGoals, loadObjectiveQuestions } = require('../lib/programPhases');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
 
 // The admin (project leader) manages the ELEVATE training design by phase:
@@ -9,7 +9,7 @@ const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssign
 // pre-assessment asks its task) and can be picked by specialists, who then make
 // their own module for it.
 
-const MAX = { title: 190, description: 500, task: 200, note: 255, name: 120, goal: 150, goals: 12, objective: 1000, specific: 300, specifics: 15 };
+const MAX = { listItems: 20, listItem: 200, title: 190, description: 500, task: 200, note: 255, name: 120, goal: 150, goals: 12, objective: 1000, specific: 300, specifics: 15 };
 const plural = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 
 // Everything that ties a module (lm) to people besides learners: a specialist made a
@@ -51,6 +51,16 @@ async function withTransaction(work) {
 // afterwards, without making the admin wait.
 function rematchEveryone() {
   recomputeAssignmentsForSpecialist().catch((error) => console.error('Re-matching after a training design change failed:', error.message));
+}
+
+// A list typed one item per line (or sent as an array): trimmed, no blanks or repeats.
+function readList(value, label) {
+  const items = (Array.isArray(value) ? value : String(value || '').split('\n'))
+    .map((item) => (typeof item === 'string' ? item.trim().replace(/\s+/g, ' ') : '')).filter(Boolean);
+  const unique = [...new Set(items)];
+  if (unique.length > MAX.listItems) return { error: `A module can have up to ${MAX.listItems} ${label}.` };
+  if (unique.some((item) => item.length > MAX.listItem)) return { error: `Keep each of the ${label} under ${MAX.listItem} characters.` };
+  return { value: unique.length ? JSON.stringify(unique) : null };
 }
 
 function slugify(text) {
@@ -135,7 +145,7 @@ async function getTrainingDesign(req, res) {
   // The main objectives each module is asked under (from their questions).
   const objectivesOf = (moduleId) => goals.filter((goal) => (questions.get(goal.value) || []).some((question) => question.moduleId === moduleId)).map((goal) => goal.value);
   const [moduleRows] = await pool.query(
-    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.task, lm.uses_computer,
+    `SELECT lm.id, lm.slug, lm.title, lm.phase, lm.hours, lm.description, lm.competencies, lm.topics, lm.task, lm.uses_computer,
             lm.recommend_as_foundation, lm.learner_note, lm.is_hidden, ${LEARNERS_SQL} AS learners, ${OTHER_USE_SQL} AS other_use
      FROM learning_modules lm
      WHERE ${DESIGN_MODULE}
@@ -149,6 +159,8 @@ async function getTrainingDesign(req, res) {
     phase: phaseNumber(row.phase),
     hours: Number(row.hours),
     description: row.description || '',
+    competencies: parseGoals(row.competencies),
+    topics: parseGoals(row.topics),
     task: row.task || '',
     goals: objectivesOf(Number(row.id)),
     needs: needRows.filter((need) => Number(need.module_id) === Number(row.id)).map((need) => Number(need.prerequisite_id)),
@@ -289,6 +301,10 @@ async function readModule(connection, body, moduleId = null) {
   if (task.length < 5 || task.length > MAX.task) return { error: 'Write the module’s pre-assessment task (one plain sentence).' };
   const note = typeof input.note === 'string' ? input.note.trim() : '';
   if (note.length > MAX.note) return { error: `Keep the note under ${MAX.note} characters.` };
+  const competencies = readList(input.competencies, 'competencies');
+  if (competencies.error) return competencies;
+  const topics = readList(input.topics, 'topics');
+  if (topics.error) return topics;
 
   // Prerequisites: other modules of the training design, without going in a circle.
   const needs = Array.isArray(input.needs) ? [...new Set(input.needs.map(Number))] : [];
@@ -313,6 +329,7 @@ async function readModule(connection, body, moduleId = null) {
   return {
     value: {
       title, phase, phaseName: phaseRow.name, hours, description, task, needs, note: note || null,
+      competencies: competencies.value, topics: topics.value,
       usesComputer: Boolean(input.usesComputer), foundation: Boolean(input.foundation),
     },
   };
@@ -355,10 +372,10 @@ async function addModule(req, res) {
     const categoryId = await phaseCategory(connection, m.phase, m.phaseName);
     const [skill] = await connection.query('INSERT INTO skills (category_id, name, slug, is_approved) VALUES (?, ?, ?, 1)', [categoryId, m.title.slice(0, 150), slug]);
     const [module] = await connection.query(
-      `INSERT INTO learning_modules (slug, phase, title, description, task, uses_computer, recommend_as_foundation,
+      `INSERT INTO learning_modules (slug, phase, title, description, competencies, topics, task, uses_computer, recommend_as_foundation,
          learner_note, hours, sort_order, approval_status, is_elevate_program)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
-      [slug, phaseLabel(m.phase), m.title, m.description, m.task, m.usesComputer ? 1 : 0,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`,
+      [slug, phaseLabel(m.phase), m.title, m.description, m.competencies, m.topics, m.task, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, await endOfPhase(connection, m.phase)]
     );
     await connection.query('INSERT INTO module_skills (module_id, skill_id, is_primary) VALUES (?, ?, 1)', [module.insertId, skill.insertId]);
@@ -380,9 +397,9 @@ async function updateModule(req, res) {
     const m = input.value;
     const moved = phaseNumber(current.phase) !== m.phase;
     await connection.query(
-      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, task = ?, uses_computer = ?,
+      `UPDATE learning_modules SET title = ?, phase = ?, description = ?, competencies = ?, topics = ?, task = ?, uses_computer = ?,
          recommend_as_foundation = ?, learner_note = ?, hours = ?${moved ? ', sort_order = ?' : ''} WHERE id = ?`,
-      [m.title, phaseLabel(m.phase), m.description, m.task, m.usesComputer ? 1 : 0,
+      [m.title, phaseLabel(m.phase), m.description, m.competencies, m.topics, m.task, m.usesComputer ? 1 : 0,
         m.foundation ? 1 : 0, m.note, m.hours, ...(moved ? [await endOfPhase(connection, m.phase)] : []), moduleId]
     );
     // The skill behind it keeps the same name and phase (its slug stays, so links don't break).

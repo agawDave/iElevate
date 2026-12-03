@@ -1,7 +1,7 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
 const { recomputeAssignmentsForSpecialist } = require('../services/elevateAssignmentService');
-const { phaseAllowsSql } = require('../lib/programPhases');
+const { phaseAllowsSql, parseGoals } = require('../lib/programPhases');
 
 // Specialists create their own module for each ELEVATE topic they teach; the
 // admin approves it before beneficiaries can apply to them for that topic.
@@ -35,7 +35,7 @@ async function teachesTopic(specialistId, topicId) {
 
 async function loadTopic(topicId) {
   const [[topic]] = await pool.query(
-    `SELECT id, slug, title, phase, description, hours FROM learning_modules
+    `SELECT id, slug, title, phase, description, competencies, topics, hours FROM learning_modules
      WHERE id = ? AND is_elevate_program = 1 AND approval_status = 'approved'`,
     [topicId]
   );
@@ -140,7 +140,10 @@ async function getMyModule(req, res) {
   res.json({
     success: true,
     data: {
-      topic: { id: topic.id, slug: topic.slug, title: topic.title, phase: topic.phase, description: topic.description, hours: Number(topic.hours) || 0 },
+      topic: {
+        id: topic.id, slug: topic.slug, title: topic.title, phase: topic.phase, description: topic.description, hours: Number(topic.hours) || 0,
+        competencies: parseGoals(topic.competencies), topics: parseGoals(topic.topics),
+      },
       module: moduleDto(module),
       counts,
       teaches,

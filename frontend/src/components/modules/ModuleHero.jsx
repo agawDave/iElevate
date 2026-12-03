@@ -39,6 +39,8 @@ export default function ModuleHero({ module, specialist, completed, chatLink, ne
           <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight">{module.title}</h1>
           {module.topic && module.topic !== module.title && <p className="text-xs font-semibold text-brand-200">ELEVATE topic: {module.topic}</p>}
           {module.description && <p className="mt-1 text-sm text-brand-100">{module.description}</p>}
+          {module.competencies?.length > 0 && <p className="mt-1 text-xs text-brand-100"><span className="font-semibold text-brand-200">Competencies:</span> {module.competencies.join(' · ')}</p>}
+          {module.topics?.length > 0 && <p className="mt-0.5 text-xs text-brand-100"><span className="font-semibold text-brand-200">Topics:</span> {module.topics.join(' · ')}</p>}
         </div>
         {completed && <CompletedRing />}
       </div>

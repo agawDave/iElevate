@@ -1,5 +1,5 @@
 -- Table: learning_modules
--- The ELEVATE topics from the training design: phase, title, description and hours.
+-- The ELEVATE topics from the training design: phase, title, description, competencies and topics (JSON lists) and hours.
 --
 -- One table of the iELEVATE database (ielevate_db), structure only. To set up
 -- the database, import ..\setup_fresh_database.sql: it has every table in one file.
@@ -10,6 +10,8 @@ CREATE TABLE `learning_modules` (
   `phase` varchar(40) NOT NULL,
   `title` varchar(190) NOT NULL,
   `description` varchar(500) NOT NULL,
+  `competencies` text DEFAULT NULL,
+  `topics` text DEFAULT NULL,
   `task` varchar(200) DEFAULT NULL,
   `goal_tracks` varchar(500) DEFAULT NULL,
   `uses_computer` tinyint(1) NOT NULL DEFAULT 0,

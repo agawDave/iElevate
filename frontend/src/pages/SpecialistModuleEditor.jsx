@@ -202,6 +202,23 @@ export function ModuleEditor({ topicId, admin = null }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-5">
+          {(topic.competencies?.length > 0 || topic.topics?.length > 0) && (
+            <section className="grid gap-4 rounded-2xl border border-brand-100 bg-brand-50/60 p-5 text-sm sm:grid-cols-2">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-brand-700 sm:col-span-2">From the training design: what this module should cover</h2>
+              {topic.competencies?.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-slate-800">Competencies</h3>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">{topic.competencies.map((item) => <li key={item}>{item}</li>)}</ul>
+                </div>
+              )}
+              {topic.topics?.length > 0 && (
+                <div>
+                  <h3 className="font-semibold text-slate-800">Topics</h3>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">{topic.topics.map((item) => <li key={item}>{item}</li>)}</ul>
+                </div>
+              )}
+            </section>
+          )}
           <form id="module-form" onSubmit={onSave} className="rounded-2xl border border-stone-200 bg-white p-5">
             <h2 className="text-[17px] font-semibold text-slate-900">About your module</h2>
             <label htmlFor="module-title" className="mt-4 block text-sm font-medium text-slate-700">Module title</label>

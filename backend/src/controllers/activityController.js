@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { logActivity } = require('../lib/activityLog');
+const { parseGoals } = require('../lib/programPhases');
 const { checkActivityFile, removeActivityFile, TYPE_MESSAGE } = require('../middleware/activityFileUpload');
 const { recordLearningSession, recordModuleOpened } = require('../lib/learningSessions');
 const { loadTestState, loadFaceToFace, attemptDto, attemptReview, KIND_COUNTS_SQL, kindCounts } = require('../lib/moduleTests');
@@ -322,7 +323,7 @@ async function specialistSummary(req, res) {
 async function learnerAssignment(beneficiaryId, moduleId) {
   const [rows] = await pool.query(
     `SELECT a.specialist_id, specialist.full_name AS specialist_name, specialist.avatar_url AS specialist_avatar,
-            lm.id, lm.slug, lm.title, lm.phase, lm.description, lm.hours,
+            lm.id, lm.slug, lm.title, lm.phase, lm.description, lm.competencies, lm.topics, lm.hours,
             sm.title AS module_title, sm.overview AS module_overview, sm.hours AS module_hours,
             cert.id AS certificate_id, cert.issued_at AS certificate_issued_at,
             cert.file_storage_name IS NOT NULL AS certificate_has_file, issuer.full_name AS certificate_issuer,
@@ -428,6 +429,8 @@ async function learnerModule(req, res) {
         phase: assignment.phase,
         description: assignment.module_overview || assignment.description,
         hours: assignment.module_hours || assignment.hours,
+        competencies: parseGoals(assignment.competencies),
+        topics: parseGoals(assignment.topics),
       },
       specialist: { id: assignment.specialist_id, name: assignment.specialist_name, avatar: assignment.specialist_avatar || null },
       conversationId: assignment.conversation_id,

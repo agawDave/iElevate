@@ -14,7 +14,7 @@ import { useConfirm } from '../../context/ConfirmContext';
 // make their own module for it. The pre-assessment asks the questions written
 // under each main objective ("goals" in the code), each checking a module.
 
-const EMPTY_MODULE = { title: '', hours: 8, description: '', task: '', needs: [], usesComputer: false, foundation: false, note: '' };
+const EMPTY_MODULE = { title: '', hours: 8, description: '', competencies: '', topics: '', task: '', needs: [], usesComputer: false, foundation: false, note: '' };
 const MAX_QUESTIONS = 40;
 const input = 'mt-1 block w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -29,6 +29,9 @@ function ModuleRow({ module, goalLabels, onEdit, onMove, first, last }) {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-slate-900">{module.title}<span className="ml-2 text-xs font-medium tabular-nums text-slate-400">{module.hours} h</span></p>
         {module.task && <p className="text-xs text-slate-600"><span className="text-slate-400">Pre-assessment:</span> {module.task}</p>}
+        {(module.competencies.length > 0 || module.topics.length > 0) && (
+          <p className="text-xs text-slate-500">{[module.competencies.length && plural(module.competencies.length, 'competency', 'competencies'), module.topics.length && plural(module.topics.length, 'topic', 'topics')].filter(Boolean).join(' · ')}</p>
+        )}
         <div className="mt-1 flex flex-wrap gap-1">
           {module.goals.map((goal) => <span key={goal} title={goalLabels.get(goal)} className="max-w-[14rem] truncate rounded-full bg-brand-50 px-2 text-[11px] font-semibold text-brand-600">{goalLabels.get(goal) || goal}</span>)}
           {module.hidden && <span className="rounded-full bg-amber-50 px-2 text-[11px] font-semibold text-amber-800">Hidden</span>}
@@ -126,7 +129,14 @@ function PhaseCard({ phase, modules = phase.modules, specialistNames = new Map()
 // Add or edit a module: its details, and how it appears in the pre-assessment.
 function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, onSaved }) {
   const confirm = useConfirm();
-  const [form, setForm] = useState(() => ({ ...EMPTY_MODULE, phase: phaseNumber, ...(module || {}) }));
+  const [form, setForm] = useState(() => ({
+    ...EMPTY_MODULE,
+    phase: phaseNumber,
+    ...(module || {}),
+    // Edited one per line.
+    competencies: (module?.competencies || []).join('\n'),
+    topics: (module?.topics || []).join('\n'),
+  }));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const others = allModules.filter((other) => other.id !== module?.id && !other.hidden);
@@ -139,7 +149,8 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
     setSaving(true);
     setError('');
     const body = {
-      title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description, task: form.task,
+      title: form.title, phase: Number(form.phase), hours: Number(form.hours), description: form.description,
+      competencies: form.competencies, topics: form.topics, task: form.task,
       needs: form.needs, usesComputer: form.usesComputer, foundation: form.foundation, note: form.note,
     };
     try {
@@ -197,6 +208,19 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
           Description <span className="font-normal text-slate-500">(optional)</span>
           <textarea value={form.description} onChange={(event) => update({ description: event.target.value })} rows={2} maxLength={500} placeholder="What learners do in this module" className={input} />
         </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700">
+            Competencies <span className="font-normal text-slate-500">(one per line)</span>
+            <textarea value={form.competencies} onChange={(event) => update({ competencies: event.target.value })} rows={4} placeholder={'e.g. Designs a simple poster\nChooses readable fonts and colours'} className={input} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            Topics <span className="font-normal text-slate-500">(one per line)</span>
+            <textarea value={form.topics} onChange={(event) => update({ topics: event.target.value })} rows={4} placeholder={'e.g. The Canva workspace\nTemplates and brand kits'} className={input} />
+          </label>
+        </div>
+        <p className="-mt-2 text-xs text-slate-500">
+          The pre-assessment test (multiple choice) and the materials are added with the module&apos;s <span className="font-semibold">Content</span> button, or by each specialist in their own module.
+        </p>
 
         <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <h3 className="text-sm font-bold text-brand-800">In the pre-assessment</h3>

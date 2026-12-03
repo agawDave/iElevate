@@ -1,5 +1,5 @@
 const { pool } = require('../config/db');
-const { offeredSql } = require('../lib/programPhases');
+const { offeredSql, parseGoals } = require('../lib/programPhases');
 const { preTestDoneSql } = require('../lib/moduleTests');
 const {
   recomputeElevateAssignments,
@@ -169,7 +169,7 @@ async function listModules(req, res) {
       whereParams
     ),
     pool.query(
-      `SELECT lm.id, lm.slug, lm.phase, lm.title, lm.description, lm.hours, lm.difficulty, lm.sort_order,
+      `SELECT lm.id, lm.slug, lm.phase, lm.title, lm.description, lm.competencies, lm.topics, lm.hours, lm.difficulty, lm.sort_order,
               COALESCE(lm.owner_id, ema.specialist_id) AS owner_id,
               COALESCE(owner.full_name, assignment_specialist.full_name) AS specialist_name,
               ema.assignment_status, ema.matched_skill_id, ema.match_score,
@@ -243,6 +243,9 @@ async function listModules(req, res) {
     phase: row.phase,
     title: row.title,
     description: row.description,
+    // From the training design: what the module builds and covers.
+    competencies: parseGoals(row.competencies),
+    topics: parseGoals(row.topics),
     hours: row.hours,
     difficulty: row.difficulty,
     ownerId: row.owner_id,

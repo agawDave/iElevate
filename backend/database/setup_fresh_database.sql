@@ -216,7 +216,7 @@ CREATE TABLE `elevate_skill_assessments` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- learning_modules: The ELEVATE topics from the training design: phase, title, description and hours.
+-- learning_modules: The ELEVATE topics from the training design: phase, title, description, competencies and topics (JSON lists) and hours.
 -- ----------------------------------------------------------------------------
 CREATE TABLE `learning_modules` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -224,6 +224,8 @@ CREATE TABLE `learning_modules` (
   `phase` varchar(40) NOT NULL,
   `title` varchar(190) NOT NULL,
   `description` varchar(500) NOT NULL,
+  `competencies` text DEFAULT NULL,
+  `topics` text DEFAULT NULL,
   `task` varchar(200) DEFAULT NULL,
   `goal_tracks` varchar(500) DEFAULT NULL,
   `uses_computer` tinyint(1) NOT NULL DEFAULT 0,
