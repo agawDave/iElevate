@@ -50,8 +50,9 @@ function bandFor(level) {
 
 // What an objective asks: { topics, rows }. topics are the modules it checks,
 // in the training design's order (scoring and matching use that order); rows
-// are its questions in the admin's order, { slug, prompt, criteria, index } (criteria:
-// what each answer means, [never, with help, on my own] or null; index: the
+// are its questions in the admin's order, { slug, prompt, criteria, weight, index }
+// (criteria: what each answer means, [never, with help, on my own] or null;
+// weight: how much it counts toward its module's score, 1 to 5; index: the
 // question's place among that module's questions). Without `questions` (the
 // tests), each module the objective is ticked on asks its own task.
 function askedFor(goalTrack, topics, goals, questions) {
@@ -64,15 +65,15 @@ function askedFor(goalTrack, topics, goals, questions) {
       const first = Math.min(...topics.map((topic) => phaseNumber(topic.phase)).filter((phase) => phase >= goal.startPhase));
       phaseTopics = topics.filter((topic) => phaseNumber(topic.phase) === first);
     }
-    rows = phaseTopics.map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null }));
+    rows = phaseTopics.map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null, weight: 1 }));
   } else if (questions) {
     const slugById = new Map(topics.map((topic) => [topic.moduleId, topic.slug]));
     // Questions on modules not offered now (hidden, or already finished) aren't asked.
     rows = (questions.get(goal.value) || [])
       .filter((question) => slugById.has(question.moduleId))
-      .map((question) => ({ slug: slugById.get(question.moduleId), prompt: question.prompt, criteria: question.criteria || null }));
+      .map((question) => ({ slug: slugById.get(question.moduleId), prompt: question.prompt, criteria: question.criteria || null, weight: question.weight || 1 }));
   } else {
-    rows = topics.filter((topic) => topic.goals?.includes(goal.value)).map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null }));
+    rows = topics.filter((topic) => topic.goals?.includes(goal.value)).map((topic) => ({ slug: topic.slug, prompt: topic.task, criteria: topic.taskCriteria || null, weight: 1 }));
   }
   const seen = new Map();
   rows = rows.map((row) => {
@@ -92,6 +93,13 @@ function topicsForGoal(goalTrack, topics, goals, questions) {
 function promptsBySlug(rows) {
   const bySlug = new Map();
   rows.forEach((row) => bySlug.set(row.slug, [...(bySlug.get(row.slug) || []), row.prompt]));
+  return bySlug;
+}
+
+// Each module's question weights, in the same order as promptsBySlug: Map slug -> [weight, …].
+function weightsBySlug(rows) {
+  const bySlug = new Map();
+  rows.forEach((row) => bySlug.set(row.slug, [...(bySlug.get(row.slug) || []), row.weight || 1]));
   return bySlug;
 }
 
@@ -192,14 +200,19 @@ function joinTitles(titles) {
 
 // Level comes straight from the rating: Never 0, With help 1.0, On my own 2.0.
 // With several questions about a module, its rating and level are the
-// averages, so it counts as known (2.0) only when every one is "On my own".
+// averages weighted by each question's weight (the admin's 1 to 5), so it
+// counts as known (2.0) only when every one is "On my own".
 // Modules below 2.0 are learning topics, in the training design's order; the
 // first four that aren't waiting on a prerequisite are active.
 function scoreSubmission({ profile, answers }, topics, goals, questions) {
   const asked = askedFor(profile.goalTrack, topics, goals, questions);
   const shown = asked.topics;
   const prompts = promptsBySlug(asked.rows);
-  const average = (values) => Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
+  const weights = weightsBySlug(asked.rows);
+  const average = (values, weightsOf = values.map(() => 1)) => {
+    const total = weightsOf.reduce((sum, weight) => sum + weight, 0);
+    return Math.round((values.reduce((sum, value, index) => sum + value * weightsOf[index], 0) / total) * 100) / 100;
+  };
   const titleOf = (slug) => topics.find((topic) => topic.slug === slug)?.title || slug;
 
   const scored = shown.map((topic) => {
@@ -210,13 +223,16 @@ function scoreSubmission({ profile, answers }, topics, goals, questions) {
       };
     }
     const ratings = ratingsOf(answer, (prompts.get(topic.slug) || [topic.task]).length);
+    // Older answers can have fewer ratings than questions now: those count equally.
+    const known = weights.get(topic.slug) || [];
+    const weightsOf = ratings.map((rating, index) => (ratings.length === known.length ? known[index] : 1));
     return {
       slug: topic.slug,
       skipped: false,
-      selfScore: average(ratings),
+      selfScore: average(ratings, weightsOf),
       checkCorrect: null,
       checkTotal: 0,
-      level: average(ratings.map((rating) => LEVEL_FOR_RATING[rating])),
+      level: average(ratings.map((rating) => LEVEL_FOR_RATING[rating]), weightsOf),
       flagged: false,
       answers: answer,
     };

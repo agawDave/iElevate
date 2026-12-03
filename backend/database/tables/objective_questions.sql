@@ -10,6 +10,7 @@ CREATE TABLE `objective_questions` (
   `module_id` int(10) unsigned NOT NULL,
   `prompt` varchar(200) NOT NULL,
   `criteria` text DEFAULT NULL COMMENT 'What each answer means: JSON [never, with help, on my own]',
+  `weight` tinyint(3) unsigned NOT NULL DEFAULT 1 COMMENT 'How much the answer counts toward its module''s score, 1 to 5',
   `sort_order` int(10) unsigned NOT NULL DEFAULT 0,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),

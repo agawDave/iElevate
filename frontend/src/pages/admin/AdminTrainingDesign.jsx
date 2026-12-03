@@ -17,6 +17,14 @@ import { useConfirm } from '../../context/ConfirmContext';
 const EMPTY_MODULE = { title: '', hours: 8, description: '', competencies: '', topics: '', task: '', taskCriteria: NO_CRITERIA, needs: [], usesComputer: false, foundation: false, note: '' };
 const MAX_QUESTIONS = 40;
 const NO_CRITERIA = ['', '', ''];
+// How much a question counts toward its module's score (weighted average).
+const WEIGHTS = [
+  { value: 1, label: '1 · Normal' },
+  { value: 2, label: '2' },
+  { value: 3, label: '3 · Important' },
+  { value: 4, label: '4' },
+  { value: 5, label: '5 · Most important' },
+];
 const ANSWERS = ['Never', 'With help', 'On my own'];
 const CRITERIA_HINTS = ['e.g. Haven’t opened Canva yet', 'e.g. Can edit a template if someone shows me', 'e.g. Can make one from a blank page and download it'];
 
@@ -472,7 +480,7 @@ function periodText(start, end) {
 // help / On my own and checks one module (several can check the same module;
 // their ratings are averaged). Saved together, in this order.
 function QuestionsPanel({ goal, phases, onClose, onSaved }) {
-  const [rows, setRows] = useState(() => goal.questions.map((question) => ({ key: question.id, moduleId: question.moduleId, prompt: question.prompt, criteria: question.criteria || NO_CRITERIA })));
+  const [rows, setRows] = useState(() => goal.questions.map((question) => ({ key: question.id, moduleId: question.moduleId, prompt: question.prompt, criteria: question.criteria || NO_CRITERIA, weight: question.weight || 1 })));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const modules = phases.flatMap((phase) => phase.modules);
@@ -494,6 +502,15 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
     });
   };
 
+  // This question's share of its module's score: its weight over the weights
+  // of every question about the same module.
+  const shareText = (row) => {
+    const same = rows.filter((other) => Number(other.moduleId) === Number(row.moduleId));
+    const total = same.reduce((sum, other) => sum + (Number(other.weight) || 1), 0);
+    if (same.length === 1) return `The only question on ${moduleById.get(Number(row.moduleId))?.title}: it decides the module alone.`;
+    return `${Math.round(((Number(row.weight) || 1) / total) * 100)}% of the score for ${moduleById.get(Number(row.moduleId))?.title} (${same.length} questions).`;
+  };
+
   async function save(event) {
     event.preventDefault();
     if (saving) return;
@@ -501,7 +518,7 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
     setError('');
     try {
       const response = await axiosClient.put(`/admin/training-design/goals/${encodeURIComponent(goal.value)}/questions`, {
-        questions: rows.map((row) => ({ moduleId: Number(row.moduleId), prompt: row.prompt, criteria: row.criteria })),
+        questions: rows.map((row) => ({ moduleId: Number(row.moduleId), prompt: row.prompt, criteria: row.criteria, weight: Number(row.weight) || 1 })),
       });
       onSaved(response.data.message);
     } catch (requestError) {
@@ -516,6 +533,7 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
         <p className="text-sm text-slate-600">
           Beneficiaries who choose &ldquo;{goal.label}&rdquo; rate each question Never, With help or On my own. Each question checks one module:
           when every question about a module is &ldquo;On my own&rdquo;, they already know it; otherwise it becomes one of their topics.
+          When a module has several questions, its score is their weighted average: give the questions that matter most for the module a higher weight.
         </p>
         {!rows.length && <p className="rounded-xl border border-dashed border-stone-300 p-4 text-sm text-slate-500">No questions yet. Until you add some, this main objective isn&apos;t offered in the pre-assessment.</p>}
         <ol className="space-y-3">
@@ -549,12 +567,21 @@ function QuestionsPanel({ goal, phases, onClose, onSaved }) {
                   <input value={row.prompt} onChange={(event) => setRow(row.key, { prompt: event.target.value })} maxLength={200} placeholder={chosen?.task || 'e.g. Make a chart from a table in Google Sheets'} className={input} />
                 </label>
                 <CriteriaInputs value={row.criteria} onChange={(criteria) => setRow(row.key, { criteria })} idPrefix={`criteria-${row.key}`} />
+                <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
+                  <label className="block text-sm font-medium text-slate-700">
+                    Weight
+                    <select value={row.weight} onChange={(event) => setRow(row.key, { weight: Number(event.target.value) })} className={input.replace('w-full', 'w-48')}>
+                      {WEIGHTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  {chosen && <p className="pb-2 text-xs text-slate-500">{shareText(row)}</p>}
+                </div>
               </li>
             );
           })}
         </ol>
         {rows.length < MAX_QUESTIONS && (
-          <button type="button" onClick={() => setRows((current) => [...current, { key: `new-${Date.now()}`, moduleId: '', prompt: '', criteria: NO_CRITERIA }])} className="rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+          <button type="button" onClick={() => setRows((current) => [...current, { key: `new-${Date.now()}`, moduleId: '', prompt: '', criteria: NO_CRITERIA, weight: 1 }])} className="rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
             + Add a question
           </button>
         )}

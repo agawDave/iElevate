@@ -581,7 +581,11 @@ async function saveObjectiveQuestions(req, res) {
     moduleId: Number(item?.moduleId),
     prompt: typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '',
     criteria: readCriteria(item?.criteria, `Question ${index + 1}`),
+    // How much it counts toward its module's score: 1 (normal) to 5.
+    weight: item?.weight === undefined || item?.weight === null ? 1 : Number(item.weight),
   }));
+  const badWeight = questions.findIndex((item) => !Number.isInteger(item.weight) || item.weight < 1 || item.weight > 5);
+  if (badWeight !== -1) return res.status(400).json({ success: false, message: `Question ${badWeight + 1}: the weight must be 1 to 5.` });
   const badCriteria = questions.find((item) => item.criteria.error);
   if (badCriteria) return res.status(400).json({ success: false, message: badCriteria.criteria.error });
   const badPrompt = questions.findIndex((item) => item.prompt.length < 5 || item.prompt.length > MAX.task);
@@ -604,8 +608,8 @@ async function saveObjectiveQuestions(req, res) {
     await connection.query('DELETE FROM objective_questions WHERE goal_value = ?', [value]);
     for (const [index, item] of questions.entries()) {
       await connection.query(
-        'INSERT INTO objective_questions (goal_value, module_id, prompt, criteria, sort_order) VALUES (?, ?, ?, ?, ?)',
-        [value, item.moduleId, item.prompt, item.criteria.value, index + 1]
+        'INSERT INTO objective_questions (goal_value, module_id, prompt, criteria, weight, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+        [value, item.moduleId, item.prompt, item.criteria.value, item.weight, index + 1]
       );
     }
     return { label: goal.label };

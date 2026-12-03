@@ -92,9 +92,9 @@ test('each main objective asks its own questions; several about one module are a
   const q = publicQuestionnaire(withIds, goals, questions);
   const job = q.tracks.find((track) => track.value === 'job');
   assert.deepStrictEqual(job.rows, [
-    { slug: 'sheets', prompt: 'Add up a column', criteria: ['Never used SUM', 'With a guide', 'Types =SUM myself'], index: 0 },
-    { slug: 'docs', prompt: 'Write a letter', criteria: null, index: 0 },
-    { slug: 'sheets', prompt: 'Make a chart', criteria: null, index: 1 },
+    { slug: 'sheets', prompt: 'Add up a column', criteria: ['Never used SUM', 'With a guide', 'Types =SUM myself'], weight: 1, index: 0 },
+    { slug: 'docs', prompt: 'Write a letter', criteria: null, weight: 1, index: 0 },
+    { slug: 'sheets', prompt: 'Make a chart', criteria: null, weight: 1, index: 1 },
   ], 'each question carries what its answers mean (or null)');
   assert.deepStrictEqual(job.shows, ['docs', 'sheets'], 'modules in the training design order');
   assert.ok(!q.tracks.some((track) => track.value === 'government'), 'nothing to ask: not offered');
@@ -108,4 +108,17 @@ test('each main objective asks its own questions; several about one module are a
   assert.strictEqual(docs.level, 2, 'one question "On my own": known');
   assert.strictEqual(sheets.level, 1.5, 'averaged: not every question "On my own", so still to learn');
   assert.strictEqual(sheets.outcome, 'active');
+
+  // The admin's weights: "Add up a column" (On my own) counts 3, "Make a chart" (With help) 1.
+  const weighted = new Map([['job', [
+    { moduleId: 2, prompt: 'Add up a column', weight: 3 },
+    { moduleId: 1, prompt: 'Write a letter' },
+    { moduleId: 2, prompt: 'Make a chart', weight: 1 },
+  ]]]);
+  const [, heavy] = scoreSubmission(ok, withIds, goals, weighted);
+  assert.strictEqual(heavy.level, 1.75, 'weighted average: (2 × 3 + 1 × 1) / 4');
+  assert.strictEqual(heavy.selfScore, 1.75);
+  const flipped = new Map([['job', weighted.get('job').map((question) => ({ ...question, weight: question.prompt === 'Make a chart' ? 3 : 1 }))]]);
+  assert.strictEqual(scoreSubmission(ok, withIds, goals, flipped)[1].level, 1.25, 'the heavier question decides more');
+  assert.strictEqual(heavy.outcome, 'active', 'still not known: one question is not "On my own"');
 });

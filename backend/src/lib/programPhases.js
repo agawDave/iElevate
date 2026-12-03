@@ -130,13 +130,14 @@ async function loadProgramTopics(connection = pool) {
 }
 
 // The pre-assessment questions under each main objective, in the admin's order:
-// Map objective value -> [{ id, moduleId, prompt, criteria }]. Each checks one module.
+// Map objective value -> [{ id, moduleId, prompt, criteria, weight }]. Each checks
+// one module; weight (1 to 5) is how much its answer counts toward that module's score.
 async function loadObjectiveQuestions(connection = pool) {
-  const [rows] = await connection.query('SELECT id, goal_value, module_id, prompt, criteria FROM objective_questions ORDER BY goal_value, sort_order, id');
+  const [rows] = await connection.query('SELECT id, goal_value, module_id, prompt, criteria, weight FROM objective_questions ORDER BY goal_value, sort_order, id');
   const byGoal = new Map();
   rows.forEach((row) => {
     if (!byGoal.has(row.goal_value)) byGoal.set(row.goal_value, []);
-    byGoal.get(row.goal_value).push({ id: Number(row.id), moduleId: Number(row.module_id), prompt: row.prompt, criteria: parseCriteria(row.criteria) });
+    byGoal.get(row.goal_value).push({ id: Number(row.id), moduleId: Number(row.module_id), prompt: row.prompt, criteria: parseCriteria(row.criteria), weight: Number(row.weight) || 1 });
   });
   return byGoal;
 }
