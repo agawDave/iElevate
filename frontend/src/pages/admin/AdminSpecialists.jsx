@@ -126,6 +126,11 @@ export default function AdminSpecialists() {
   const [form, setForm] = useState(null); // { mode: 'add' | 'invite' }
   const [invitesOpen, setInvitesOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const visibleRows = params.joined === 'invite'
+    ? rows.filter((row) => Number(row.joined_by_invite) === 1)
+    : params.joined === 'added'
+      ? rows.filter((row) => Number(row.joined_by_invite) === 0)
+      : rows;
 
   // As in the mockup: name, email, contact no., gender, role and how they joined.
   // Topics, learners and last login are in the View panel (click the name).
@@ -155,40 +160,43 @@ export default function AdminSpecialists() {
         meta="They join through an invite, or the project leader adds them."
         actions={(
           <>
+            <button type="button" onClick={() => { setNotice(''); setInvitesOpen(true); }} className={headerButtonClass}>See sent invites</button>
             <button type="button" onClick={() => { setNotice(''); setForm({ mode: 'invite' }); }} className={headerButtonClass}>Invite specialist</button>
             <button type="button" onClick={() => { setNotice(''); setForm({ mode: 'add' }); }} className={headerPrimaryClass}>+ Add specialist</button>
           </>
         )}
       >
         <SearchBox value={params.q} onChange={(value) => setParam('q', value)} placeholder="Name, email, city or topic…" label="Search specialists" />
+        {[
+          { value: 'invite', title: 'Invited' },
+          { value: 'added', title: 'Added' },
+        ].map((filter) => {
+          const selected = params.joined === filter.value;
+          return (
+            <button
+              key={filter.value}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setParam('joined', selected ? '' : filter.value)}
+              className={`w-full shrink-0 rounded-lg border px-3 py-2 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-accent-500 sm:w-36 ${selected ? 'border-accent-500 bg-white text-brand-900' : 'border-white/30 bg-white/10 text-white hover:bg-white/15'}`}
+            >
+              {filter.title}
+            </button>
+          );
+        })}
       </AdminHeader>
       {notice && <p role="status" className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3.5">
-          <p className="font-bold text-brand-800">Invite</p>
-          <p className="text-sm text-slate-500">
-            They get a link and create their own account.{' '}
-            {/* Sent invites can be copied again or cancelled there. */}
-            <button type="button" onClick={() => { setNotice(''); setInvitesOpen(true); }} className="font-semibold text-brand-600 hover:underline">See sent invites</button>
-          </p>
-        </div>
-        <div className="rounded-xl border border-stone-200 bg-white px-4 py-3.5">
-          <p className="font-bold text-brand-800">Add (assigned by the project leader)</p>
-          <p className="text-sm text-slate-500">The project leader creates the account and gives them the password.</p>
-        </div>
-      </div>
 
       <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
         <DirectoryTable
           columns={columns}
-          rows={rows}
+          rows={visibleRows}
           loading={loading}
           error={error}
           onRowClick={(row) => setSelected(row)}
           showView={false}
           selectedKey={selected?.id}
-          emptyText={params.q ? `No specialist matches “${params.q}”.` : 'No specialists yet. Invite one, or add their account yourself.'}
+          emptyText={params.q ? `No specialist matches “${params.q}”.` : params.joined ? 'No specialists match this filter.' : 'No specialists yet. Invite one, or add their account yourself.'}
         />
         <Pagination pagination={pagination} onPage={(page) => setParam('page', String(page))} noun="specialists" />
       </section>

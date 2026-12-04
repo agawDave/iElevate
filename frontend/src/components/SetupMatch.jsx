@@ -11,7 +11,7 @@ export default function SetupMatch({ setup }) {
       <table className="mt-1.5 w-full">
         <thead className="text-left text-slate-400">
           <tr>
-            <th className="py-0.5 pr-3 font-normal">Criterion</th>
+            <th className="py-0.5 pr-3 font-normal">Criteria</th>
             <th className="py-0.5 pr-3 font-normal">Match</th>
             <th className="py-0.5 text-right font-normal">Points</th>
           </tr>

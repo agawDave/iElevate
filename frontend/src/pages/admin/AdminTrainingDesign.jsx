@@ -221,21 +221,21 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Criteria</legend>
             <p className="text-xs text-slate-500">
-              What someone who knows this module can do, one skill each. Beneficiaries rate every criterion Never, With help or On my own.
-              The module&apos;s capability is their weighted average: only 100% (every criterion &ldquo;On my own&rdquo;) means they skip it.
+              What someone who knows this module can do, one skill each. Beneficiaries rate all criteria Never, With help or On my own.
+              The module&apos;s capability is their weighted average: only 100% (all criteria &ldquo;On my own&rdquo;) means they skip it.
             </p>
             <ol className="mt-2 space-y-2">
               {form.criteria.map((row, index) => (
                 <li key={row.key} className="rounded-xl border border-stone-200 bg-white p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Criterion {index + 1}</span>
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Criteria {index + 1}</span>
                     <span className="flex items-center gap-1">
-                      <button type="button" onClick={() => moveCriterion(index, -1)} disabled={index === 0} aria-label={`Move criterion ${index + 1} up`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▲</button>
-                      <button type="button" onClick={() => moveCriterion(index, 1)} disabled={index === form.criteria.length - 1} aria-label={`Move criterion ${index + 1} down`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▼</button>
+                      <button type="button" onClick={() => moveCriterion(index, -1)} disabled={index === 0} aria-label={`Move criteria ${index + 1} up`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▲</button>
+                      <button type="button" onClick={() => moveCriterion(index, 1)} disabled={index === form.criteria.length - 1} aria-label={`Move criteria ${index + 1} down`} className="px-1.5 text-xs text-slate-400 hover:text-brand-600 disabled:opacity-30">▼</button>
                       {form.criteria.length > 1 && <button type="button" onClick={() => update({ criteria: form.criteria.filter((item) => item.key !== row.key) })} className="ml-1 text-xs font-semibold text-red-600 hover:underline">Remove</button>}
                     </span>
                   </div>
-                  <input value={row.prompt} onChange={(event) => setCriterion(row.key, { prompt: event.target.value })} maxLength={200} placeholder="e.g. Make a chart from a table in Google Sheets" aria-label={`Criterion ${index + 1}`} className={input} />
+                  <input value={row.prompt} onChange={(event) => setCriterion(row.key, { prompt: event.target.value })} maxLength={200} placeholder="e.g. Make a chart from a table in Google Sheets" aria-label={`Criteria ${index + 1}`} className={input} />
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                       Weight
@@ -251,7 +251,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
             </ol>
             {form.criteria.length < MAX_CRITERIA && (
               <button type="button" onClick={() => update({ criteria: [...form.criteria, { key: `new-${Date.now()}`, prompt: '', weight: 1, criteria: NO_CRITERIA }] })} className="mt-2 rounded-lg border border-brand-600 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">
-                + Add a criterion
+                + Add criteria
               </button>
             )}
           </fieldset>
@@ -287,7 +287,7 @@ function ModulePanel({ module, phaseNumber, phases, allModules, goals, onClose, 
           </details>
         </section>
 
-        {module && <p className="text-xs text-slate-500">{module.learners ? `${plural(module.learners, 'beneficiary', 'beneficiaries')} learning it` : 'No one is learning it yet'} · {module.criteria.length ? plural(module.criteria.length, 'criterion', 'criteria') : 'no criteria yet, so it isn’t asked in the pre-assessment'}</p>}
+        {module && <p className="text-xs text-slate-500">{module.learners ? `${plural(module.learners, 'beneficiary', 'beneficiaries')} learning it` : 'No one is learning it yet'} · {module.criteria.length ? `${module.criteria.length} criteria` : 'no criteria yet, so it isn’t asked in the pre-assessment'}</p>}
         {module?.learners > 0 && (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {plural(module.learners, 'beneficiary is', 'beneficiaries are')} learning this module. Changes apply to everyone; hiding it keeps their progress and certificates.

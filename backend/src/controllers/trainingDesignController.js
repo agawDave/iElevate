@@ -82,7 +82,7 @@ function readAssessmentCriteria(value) {
   if (!input.length || input.length > MAX.criteria) return { error: `Give the module 1 to ${MAX.criteria} pre-assessment criteria.` };
   const criteria = [];
   for (const [index, item] of input.entries()) {
-    const where = `Criterion ${index + 1}`;
+    const where = `Criteria ${index + 1}`;
     const prompt = typeof item?.prompt === 'string' ? item.prompt.trim().replace(/\s+/g, ' ') : '';
     if (prompt.length < 5 || prompt.length > MAX.criterion) return { error: `${where}: write one plain sentence (5 to ${MAX.criterion} characters).` };
     const weight = item?.weight === undefined || item?.weight === null ? 1 : Number(item.weight);

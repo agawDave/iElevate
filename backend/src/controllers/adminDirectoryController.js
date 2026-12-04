@@ -236,6 +236,11 @@ async function listSpecialists(req, res) {
       WHERE qs.user_id = u.id AND qs.relation_type = 'teaches' AND qlm.title LIKE ?))`);
     params.push(like, like, like, like);
   }
+  if (req.query.joined === 'invite') {
+    where.push('EXISTS (SELECT 1 FROM specialist_invites i WHERE i.used_by = u.id)');
+  } else if (req.query.joined === 'added') {
+    where.push('NOT EXISTS (SELECT 1 FROM specialist_invites i WHERE i.used_by = u.id)');
+  }
   if (USER_STATUSES.includes(req.query.status)) {
     where.push('u.status = ?');
     params.push(req.query.status);
