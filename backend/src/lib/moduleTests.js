@@ -51,10 +51,12 @@ async function loadTestState(beneficiaryId, moduleId, specialistId, connection =
 }
 
 // A learner's face-to-face hours on a topic: the one-on-one sessions and the
-// sessions they came to, once marked done. They're a record only; the post-test
-// opens when the specialist opens it (post_test_opened_at), hours or not.
+// sessions they came to, once marked done. They're a record only; the specialist
+// opens the post-test after all activity outputs have been submitted and reviewed.
 function faceToFaceDto(row) {
   const minutes = Number(row.minutes) || 0;
+  const activityTotal = Number(row.activity_total) || 0;
+  const activityReviewed = Number(row.activity_reviewed) || 0;
   return {
     moduleId: Number(row.module_id),
     beneficiaryId: Number(row.beneficiary_id),
@@ -62,6 +64,7 @@ function faceToFaceDto(row) {
     hoursDone: Math.round(minutes / 6) / 10,
     onlineOnly: livesAbroad(row.country),
     postTestOpened: Boolean(row.post_test_opened_at),
+    activitiesApproved: activityTotal === activityReviewed,
   };
 }
 
@@ -80,7 +83,13 @@ async function loadFaceToFace({ beneficiaryId, specialistId, moduleId }, connect
              FROM module_sessions s
              LEFT JOIN module_session_attendees sa ON sa.session_id = s.id AND sa.beneficiary_id = a.beneficiary_id
              WHERE s.module_id = a.module_id AND s.status = 'completed'
-               AND (s.beneficiary_id = a.beneficiary_id OR sa.attended = 1)) AS minutes
+               AND (s.beneficiary_id = a.beneficiary_id OR sa.attended = 1)) AS minutes,
+            (SELECT COUNT(*) FROM module_activities act
+             WHERE act.module_id = a.module_id AND act.specialist_id = a.specialist_id AND act.activity_type = 'file') AS activity_total,
+            (SELECT COUNT(*) FROM module_activities act
+             JOIN module_activity_answers ans ON ans.activity_id = act.id
+               AND ans.beneficiary_id = a.beneficiary_id AND ans.reviewed_at IS NOT NULL
+             WHERE act.module_id = a.module_id AND act.specialist_id = a.specialist_id AND act.activity_type = 'file') AS activity_reviewed
      FROM elevate_module_assignments a
      JOIN learning_modules lm ON lm.id = a.module_id
      JOIN users u ON u.id = a.beneficiary_id

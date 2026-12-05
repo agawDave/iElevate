@@ -13,11 +13,12 @@ router.post('/', requireAuth, actAsSpecialist, createQuestion);
 router.post('/bulk', requireAuth, actAsSpecialist, createQuestions);
 router.put('/:questionId', requireAuth, actAsSpecialist, updateQuestion);
 router.delete('/:questionId', requireAuth, actAsSpecialist, deleteQuestion);
-// Learners: "I've finished studying" opens their post-test. Before /:kind, which would catch it.
+// Legacy learner endpoint; it no longer opens the post-test. Before /:kind,
+// which would catch it.
 router.post('/module/:moduleId/finish', requireAuth, finishStudying);
 // Learners: take the pre-test or the post-test (kind = pre | post).
 router.post('/module/:moduleId/:kind', requireAuth, takeTest);
-// Specialists: open a learner's post-test when they're ready.
+// Specialists: open a learner's post-test after all activity outputs are reviewed.
 router.post('/module/:moduleId/learners/:beneficiaryId/open-post', requireAuth, openPostTest);
 
 module.exports = router;

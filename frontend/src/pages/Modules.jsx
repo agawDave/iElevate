@@ -606,7 +606,20 @@ export default function Modules() {
   // Pre-test taken, no post-test yet: the specialist opens it when the learner is ready.
   const canOpenPost = (item) => {
     const { faceToFace, preTest, postTest } = progressOf(item);
-    return testCounts(item.moduleId).post > 0 && Boolean(preTest) && !postTest && !faceToFace?.postTestOpened;
+    const activities = activitiesOf(item);
+    return testCounts(item.moduleId).post > 0 && Boolean(preTest) && !postTest
+      && activities.submitted === activities.total && activities.toRate === 0
+      && Boolean(faceToFace?.activitiesApproved) && !faceToFace?.postTestOpened;
+  };
+  const activityStatus = (item) => {
+    const activities = activitiesOf(item);
+    if (!activities.total) return null;
+    const details = activities.submitted < activities.total
+      ? 'awaiting learner submissions'
+      : activities.toRate
+        ? `${activities.toRate} to review`
+        : 'all reviewed';
+    return `Activities ${activities.submitted}/${activities.total} submitted · ${details}`;
   };
   const score = (attempt) => (attempt ? `${attempt.score}/${attempt.total}` : '—');
   const testedOut = (attempt) => Boolean(attempt?.total && attempt.score === attempt.total);
@@ -797,7 +810,7 @@ export default function Modules() {
                     (hasTest(item) || progressOf(item).preTest) && `Pre-test ${score(progressOf(item).preTest)} → Post-test ${score(progressOf(item).postTest)}`,
                     tab === 'ongoing' && testedOut(progressOf(item).preTest) && 'tested out (perfect pre-test): you can mark them completed',
                     tab === 'ongoing' && !progressOf(item).postTest && progressOf(item).faceToFace?.postTestOpened && 'post-test open',
-                    activitiesOf(item).total > 0 && `Activities ${activitiesOf(item).submitted}/${activitiesOf(item).total} sent`,
+                    activityStatus(item),
                   ].filter(Boolean).join(' · ')}
                 </p>
               </LearnerRow>

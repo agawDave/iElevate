@@ -83,7 +83,8 @@ async function learnerDashboard(req, res) {
           pre,
           post,
           preOpen: accepted && !completed && counts.pre > 0 && !pre,
-          postOpen: accepted && !completed && counts.post > 0 && Boolean(pre) && !post && Boolean(hours?.postTestOpened),
+          postOpen: accepted && !completed && counts.post > 0 && Boolean(pre) && !post
+            && Boolean(hours?.activitiesApproved) && Boolean(hours?.postTestOpened),
         } : null,
       };
     });
@@ -187,7 +188,8 @@ async function specialistDashboard(req, res) {
       unread: conversation.unreadCount,
       lastMessageAt: conversation.lastMessageAt,
       // Took the pre-test: the specialist opens the post-test when they're ready.
-      canOpenPostTest: !completed && counts.post > 0 && Boolean(pre) && !post && !hours?.postTestOpened,
+      canOpenPostTest: !completed && counts.post > 0 && Boolean(pre) && !post
+        && Boolean(hours?.activitiesApproved) && !hours?.postTestOpened,
       // Took the post-test: the specialist can mark them completed.
       readyToComplete: !completed && Boolean(post),
     };

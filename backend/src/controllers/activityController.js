@@ -8,19 +8,31 @@ const { loadTestState, loadFaceToFace, attemptDto, attemptReview, testedOut, KIN
 // A learner's module page and progress on their topics, and the specialist's
 // view of their learners: pre-test and post-test scores and face-to-face hours.
 // A module is the materials (with activities), the pre-test, face-to-face
-// sessions and the post-test.
+// sessions and the post-test, which the specialist opens after reviewing every
+// activity output the learner submitted.
 //
 // Activities (module_activities, activity_type 'file'): with the materials, a
 // specialist asks for an output (a budget sheet, a letter, a photo of their
 // work…), optionally with a file to download first. The learner uploads their
 // output; the specialist rates it with the rubric (content, completeness,
 // effort, 1 to 4 each) and a comment; the rated output goes into the learner's
-// portfolio. Activities don't decide when the post-test opens. Older written
-// and multiple-choice activities (from before) are left out here.
+// portfolio. Older written and multiple-choice activities (from before) are
+// left out here.
 const MAX_ACTIVITIES = 30;
 const MAX_PROMPT = 1000;
 const MAX_FEEDBACK = 2000;
 const BAD_FILE = `That file couldn't be read as what its name says. ${TYPE_MESSAGE}`;
+
+async function resetPostTestOpening(moduleId, beneficiaryId) {
+  if (beneficiaryId) {
+    await pool.query(
+      'UPDATE module_connections SET post_test_opened_at = NULL WHERE module_id = ? AND beneficiary_id = ?',
+      [moduleId, beneficiaryId]
+    );
+    return;
+  }
+  await pool.query('UPDATE module_connections SET post_test_opened_at = NULL WHERE module_id = ?', [moduleId]);
+}
 
 function fileMeta(name, size, mimeType) {
   return name ? { name, size: Number(size) || 0, mimeType } : null;
@@ -135,6 +147,7 @@ const createActivity = withUpload(async (req, res) => {
     [moduleId, req.user.id, prompt.value, file?.storageName || null, file?.originalName || null, file?.mimeType || null, file?.size || null, Number(count.last) + 1]
   );
   req.keepUpload = Boolean(file);
+  await resetPostTestOpening(moduleId);
   await logActivity({ userId: req.actingAdmin?.id || req.user.id, action: 'activity_created', moduleId, targetUserId: req.actingAdmin ? req.user.id : null, details: prompt.value.slice(0, 120) });
   res.status(201).json({ success: true, message: 'Activity added.', data: { id: result.insertId } });
 });
@@ -165,6 +178,7 @@ const updateActivity = withUpload(async (req, res) => {
     [prompt.value, file?.storageName || null, file?.originalName || null, file?.mimeType || null, file?.size || null, activity.id]
   );
   req.keepUpload = Boolean(req.file && file);
+  await resetPostTestOpening(activity.module_id);
   if (activity.file_storage_name && activity.file_storage_name !== file?.storageName) await removeActivityFile(activity.file_storage_name);
   res.json({ success: true, message: 'Activity saved.' });
 });
@@ -175,6 +189,7 @@ async function deleteActivity(req, res) {
   if (!activity) return res.status(404).json({ success: false, message: 'Activity not found.' });
   const [answers] = await pool.query('SELECT file_storage_name FROM module_activity_answers WHERE activity_id = ? AND file_storage_name IS NOT NULL', [activity.id]);
   await pool.query('DELETE FROM module_activities WHERE id = ?', [activity.id]);
+  await resetPostTestOpening(activity.module_id);
   await Promise.all([activity.file_storage_name, ...answers.map((row) => row.file_storage_name)].map(removeActivityFile));
   res.json({ success: true, message: 'Activity removed.' });
 }
@@ -250,6 +265,7 @@ async function rateOutput(req, res) {
     'UPDATE module_activity_answers SET feedback = ?, rubric_content = ?, rubric_completeness = ?, rubric_effort = ?, reviewed_at = NOW() WHERE id = ?',
     [feedback || null, ...rubric.value, answer.id]
   );
+  await resetPostTestOpening(answer.module_id, answer.beneficiary_id);
   const total = rubric.value.reduce((sum, score) => sum + score, 0);
   await logActivity({ userId: req.user.id, action: 'answer_reviewed', moduleId: answer.module_id, targetUserId: answer.beneficiary_id, details: `Rubric ${total} of 12` });
   const [[me]] = await pool.query('SELECT full_name FROM users WHERE id = ?', [req.user.id]);
@@ -350,7 +366,8 @@ async function learnerTestView(beneficiaryId, assignment, faceToFace, completed)
   const counts = { pre: state.questions.pre.length, post: state.questions.post.length };
   if (!counts.pre && !counts.post && !state.pre && !state.post) return null;
   const preOpen = !completed && !state.pre && counts.pre > 0;
-  const postOpen = !completed && Boolean(state.pre) && !state.post && counts.post > 0 && Boolean(faceToFace?.postTestOpened);
+  const postOpen = !completed && Boolean(state.pre) && !state.post && counts.post > 0
+    && Boolean(faceToFace?.activitiesApproved) && Boolean(faceToFace?.postTestOpened);
   const open = preOpen ? 'pre' : postOpen ? 'post' : null;
   return {
     counts,
@@ -487,6 +504,7 @@ const submitOutput = withUpload(async (req, res) => {
     [activity.id, req.user.id, file.storageName, file.originalName, file.mimeType, file.size]
   );
   req.keepUpload = true;
+  await resetPostTestOpening(activity.module_id, req.user.id);
   await removeActivityFile(previous?.file_storage_name);
   await recordLearningSession({ moduleId: activity.module_id, beneficiaryId: req.user.id, specialistId: activity.specialist_id, kind: 'activity' });
   await logActivity({ userId: req.user.id, action: 'activity_answered', moduleId: activity.module_id, targetUserId: activity.specialist_id, details: previous ? 'Output replaced' : 'Output sent' });
@@ -533,7 +551,8 @@ async function learnerProgress(req, res) {
       return [item.moduleId, {
         faceToFace: item,
         preTestOpen: counts.pre > 0 && !took(item.moduleId, 'pre'),
-        postTestOpen: counts.post > 0 && took(item.moduleId, 'pre') && !took(item.moduleId, 'post') && item.postTestOpened,
+        postTestOpen: counts.post > 0 && took(item.moduleId, 'pre') && !took(item.moduleId, 'post')
+          && item.activitiesApproved && item.postTestOpened,
       }];
     })),
   });

@@ -13,6 +13,7 @@ const MAX_QUESTIONS = 30;
 const MAX_PROMPT = 1000;
 const MAX_CHOICE = 190;
 const KIND_LABELS = { pre: 'Pre-test', post: 'Post-test' };
+const POST_TEST_ACTIVITY_MESSAGE = 'The learner must submit every activity, and you must review each output, before opening the post-test.';
 const kindOf = (value) => (KIND_LABELS[value] ? value : null);
 
 function readQuestion(body = {}) {
@@ -157,7 +158,10 @@ async function takeTest(req, res) {
   if (kind === 'post') {
     if (!state.pre) return res.status(409).json({ success: false, message: 'Take the pre-test first.' });
     const [faceToFace] = await loadFaceToFace({ beneficiaryId: req.user.id, moduleId: assignment.id });
-    if (!faceToFace?.postTestOpened) return res.status(409).json({ success: false, message: 'Click “I’ve finished studying” on the module page to open your post-test.' });
+    if (!faceToFace?.activitiesApproved) {
+      return res.status(409).json({ success: false, message: 'Submit all activities and wait for your specialist to review each output before taking the post-test.' });
+    }
+    if (!faceToFace.postTestOpened) return res.status(409).json({ success: false, message: 'Your specialist must open the post-test before you can take it.' });
   }
 
   const picks = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
@@ -203,7 +207,7 @@ async function takeTest(req, res) {
   });
 }
 
-// Specialists: open a learner's post-test whenever they judge the learner ready.
+// Specialists open a learner's post-test after all activity outputs are reviewed.
 async function openPostTest(req, res) {
   const moduleId = Number(req.params.moduleId);
   const beneficiaryId = Number(req.params.beneficiaryId);
@@ -211,9 +215,11 @@ async function openPostTest(req, res) {
   if (!faceToFace) return res.status(404).json({ success: false, message: 'This learner is not in your topic.' });
   const [[certificate]] = await pool.query('SELECT id FROM module_certificates WHERE user_id = ? AND module_id = ?', [beneficiaryId, moduleId]);
   if (certificate) return res.status(409).json({ success: false, message: 'This topic is completed, so the tests are closed.' });
-  if (faceToFace.postTestOpened) return res.json({ success: true, message: 'The post-test is already open.' });
   const state = await loadTestState(beneficiaryId, moduleId, req.user.id);
   if (!state.questions.post.length) return res.status(409).json({ success: false, message: 'Add your post-test questions first.' });
+  if (!state.pre) return res.status(409).json({ success: false, message: 'The learner must take the pre-test first.' });
+  if (!faceToFace.activitiesApproved) return res.status(409).json({ success: false, message: POST_TEST_ACTIVITY_MESSAGE });
+  if (faceToFace.postTestOpened) return res.json({ success: true, message: 'The post-test is already open.' });
   await pool.query(
     `INSERT INTO module_connections (beneficiary_id, module_id, post_test_opened_at) VALUES (?, ?, NOW())
      ON DUPLICATE KEY UPDATE post_test_opened_at = NOW()`,
@@ -223,26 +229,10 @@ async function openPostTest(req, res) {
   res.json({ success: true, message: 'Post-test opened. They can take it now.' });
 }
 
-// Learners: "I've finished studying". Opens their own post-test (the same as
-// the specialist opening it) so they can take it right away, and tells the
-// specialist.
+// Retained for old clients: only specialists can open the post-test after
+// reviewing all submitted activities.
 async function finishStudying(req, res) {
-  const assignment = await learnerAssignment(req.user.id, Number(req.params.moduleId));
-  if (!assignment) return res.status(403).json({ success: false, message: 'This module opens once a specialist accepts your application.' });
-  if (assignment.certificate_id) return res.status(409).json({ success: false, message: 'This topic is completed, so the tests are closed.' });
-  const state = await loadTestState(req.user.id, assignment.id, assignment.specialist_id);
-  if (!state.questions.post.length) return res.status(409).json({ success: false, message: 'Your specialist hasn’t added the post-test yet.' });
-  if (state.post) return res.status(409).json({ success: false, message: 'You already took the post-test.' });
-  if (!state.pre) return res.status(409).json({ success: false, message: 'Take the pre-test first.' }); // as takeTest asks
-  const [faceToFace] = await loadFaceToFace({ beneficiaryId: req.user.id, moduleId: assignment.id });
-  if (faceToFace?.postTestOpened) return res.json({ success: true, message: 'Your post-test is open.' });
-  await pool.query(
-    `INSERT INTO module_connections (beneficiary_id, module_id, post_test_opened_at) VALUES (?, ?, NOW())
-     ON DUPLICATE KEY UPDATE post_test_opened_at = COALESCE(post_test_opened_at, NOW())`,
-    [req.user.id, assignment.id]
-  );
-  await announceToUsers(req.app, [assignment.specialist_id], { moduleId: assignment.id, actorId: req.user.id, kind: 'post_test_opened', text: 'finished studying and started the post-test' });
-  res.json({ success: true, message: 'Your post-test is open.' });
+  res.status(409).json({ success: false, message: 'Your specialist will open the post-test after reviewing all submitted activities.' });
 }
 
 module.exports = { listQuestions, createQuestion, createQuestions, updateQuestion, deleteQuestion, takeTest, openPostTest, finishStudying };
