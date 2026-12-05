@@ -116,15 +116,16 @@ test('a module asks all its criteria wherever it is asked; its capability is the
 });
 
 test('once its prerequisites are done, a next-up topic says it waits only for a free slot', () => {
-  assert.strictEqual(prerequisitesDoneReason('Starts once you can do Basic Computer Operation with help.'), 'Starts when you finish one of your current topics (up to 4 at a time).');
-  assert.strictEqual(prerequisitesDoneReason('Moved up. Starts once you can do A and B with help. Spoken check.'), 'Moved up. Starts when you finish one of your current topics (up to 4 at a time). Spoken check.');
+  assert.strictEqual(prerequisitesDoneReason('Earn a certificate in Basic Computer Operation first to unlock this topic.'), 'Starts when you finish one of your current topics (up to 4 at a time).');
+  assert.strictEqual(prerequisitesDoneReason('Moved up. Earn certificates in A and B first to unlock this topic. Spoken check.'), 'Moved up. Starts when you finish one of your current topics (up to 4 at a time). Spoken check.');
+  assert.strictEqual(prerequisitesDoneReason('Starts once you can do Basic Computer Operation with help.'), 'Starts when you finish one of your current topics (up to 4 at a time).', 'updates saved legacy wording too');
   assert.strictEqual(prerequisitesDoneReason('Comes after the topics for your main goal.'), 'Comes after the topics for your main goal.');
 });
 
 test('a topic that now waits on a prerequisite says so and keeps the module note', () => {
-  assert.strictEqual(waitingReason('Your specialist will confirm your English level.', ['Basic Computer Operation']), 'Starts once you can do Basic Computer Operation with help. Your specialist will confirm your English level.');
-  assert.strictEqual(waitingReason(null, ['A', 'B']), 'Starts once you can do A and B with help.');
-  assert.strictEqual(waitingReason('Starts when you finish one of your current topics (up to 4 at a time).', ['A']), 'Starts once you can do A with help.');
+  assert.strictEqual(waitingReason('Your specialist will confirm your English level.', ['Basic Computer Operation']), 'Earn a certificate in Basic Computer Operation first to unlock this topic. Your specialist will confirm your English level.');
+  assert.strictEqual(waitingReason(null, ['A', 'B']), 'Earn certificates in A and B first to unlock this topic.');
+  assert.strictEqual(waitingReason('Starts when you finish one of your current topics (up to 4 at a time).', ['A']), 'Earn a certificate in A first to unlock this topic.');
 });
 
 // A learner's topic as syncNextUpTopics reads it: next up, not known yet.
@@ -135,7 +136,7 @@ test('a next-up topic waits while what it needs, or what that needs, is not know
   // B can be done with help but waits on A, so C waits on B too.
   const waiting = planNextUp([learnerTopic(1, 'a', { learning_status: 'active' }), learnerTopic(2, 'b', { level: 1 }), learnerTopic(3, 'c')], needs);
   assert.deepStrictEqual(waiting.promoted, []);
-  assert.deepStrictEqual(waiting.updates.find((update) => update.id === 3), { id: 3, status: 'next_up', reason: 'Starts once you can do B with help.' });
+  assert.deepStrictEqual(waiting.updates.find((update) => update.id === 3), { id: 3, status: 'next_up', reason: 'Earn a certificate in B first to unlock this topic.' });
   // A finished: B starts, and so does C (B can be done with help).
   assert.deepStrictEqual(planNextUp([learnerTopic(1, 'a', { learning_status: 'completed' }), learnerTopic(2, 'b', { level: 1 }), learnerTopic(3, 'c')], needs).promoted, ['b', 'c']);
 });

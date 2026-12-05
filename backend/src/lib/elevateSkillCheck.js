@@ -31,8 +31,8 @@ const LEVEL_FOR_RATING = [0, 1.0, 2.0];
 // topics are matched at once; the rest wait as next up.
 const ACTIVE_TOPIC_LIMIT = 4;
 const SLOT_REASON = `Starts when you finish one of your current topics (up to ${ACTIVE_TOPIC_LIMIT} at a time).`;
-const WAIT_SENTENCE = /Starts once you can do .+? with help\./;
-const waitReason = (titles) => `Starts once you can do ${joinTitles(titles)} with help.`;
+const WAIT_SENTENCE = /(?:Starts once you can do .+? with help\.|Earn (?:a )?certificates? in .+? first to unlock this topic\.)/;
+const waitReason = (titles) => `Earn ${titles.length === 1 ? 'a certificate' : 'certificates'} in ${joinTitles(titles)} first to unlock this topic.`;
 // A next-up topic whose prerequisites are done waits only for a free slot.
 const prerequisitesDoneReason = (reason) => String(reason || '').replace(WAIT_SENTENCE, SLOT_REASON);
 // A topic that now waits on prerequisites (the admin added them later); keeps the module's note.

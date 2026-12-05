@@ -3,6 +3,8 @@ const { offeredSql, parseGoals } = require('../lib/programPhases');
 const { preTestDoneSql } = require('../lib/moduleTests');
 const {
   recomputeElevateAssignments,
+  syncNextUpTopics,
+  lockLearner,
 } = require('../services/elevateAssignmentService');
 
 // The Modules page list: the ELEVATE topics a beneficiary has in their plan, or
@@ -41,13 +43,15 @@ async function listModules(req, res) {
   const [accounts] = await pool.query('SELECT user_type FROM users WHERE id = ? AND status = \'active\'', [userId]);
   const userType = accounts[0]?.user_type;
   if (userType === 'beneficiary') {
-    // Bring the learner's matches up to date. If the database reports a lock
-    // conflict (another change to the same learner at the same moment), try
-    // again rather than failing the page.
+    // Refresh queued prerequisites and the learner's matches. If the database
+    // reports a lock conflict (another change to the same learner at the same
+    // moment), try again rather than failing the page.
     for (let attempt = 1; ; attempt += 1) {
       const connection = await pool.getConnection();
       try {
         await connection.beginTransaction();
+        await lockLearner(connection, userId);
+        await syncNextUpTopics(userId, connection);
         await recomputeElevateAssignments(userId, connection);
         await connection.commit();
         break;
